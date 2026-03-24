@@ -1,0 +1,395 @@
+/* Premium Invoice Modal Overlay - Fixed positioning for center alignment */
+.invoice-modal-overlay {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  background: rgba(0, 0, 0, 0.65) !important;
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  z-index: 99999 !important;
+  padding: 20px !important;
+  overflow-y: auto !important;
+  animation: modalFadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+@keyframes modalFadeIn {
+  from {
+    opacity: 0;
+    backdrop-filter: blur(0px);
+  }
+  to {
+    opacity: 1;
+    backdrop-filter: blur(10px);
+  }
+}
+
+/* Premium Modal Container - Centered and stunning */
+.invoice-modal-container {
+  background: white !important;
+  border-radius: 24px !important;
+  width: 100% !important;
+  max-width: 1100px !important;
+  max-height: 90vh !important;
+  overflow: hidden !important;
+  box-shadow: 
+    0 25px 70px rgba(0, 0, 0, 0.4),
+    0 10px 40px rgba(0, 0, 0, 0.3),
+    0 0 120px rgba(255, 107, 53, 0.15) !important;
+  animation: modalSlideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  position: relative !important;
+  margin: auto !important;
+  direction: rtl !important;
+}
+
+@keyframes modalSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(40px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Stunning Orange Gradient Header */
+.invoice-modal-header {
+  background: linear-gradient(135deg, #ff6b35 0%, #f7931e 50%, #ff8c42 100%) !important;
+  padding: 28px 35px !important;
+  color: white !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  border-bottom: 3px solid rgba(255, 255, 255, 0.25) !important;
+  box-shadow: 0 4px 20px rgba(255, 107, 53, 0.3) !important;
+  position: relative !important;
+  overflow: hidden !important;
+}
+
+.invoice-modal-header::before {
+  content: '';
+  position: absolute;
+  top: -50%;
+  right: -50%;
+  width: 200%;
+  height: 200%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.1) 0%, transparent 70%);
+  animation: headerGlow 3s ease-in-out infinite;
+}
+
+@keyframes headerGlow {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(-20px, -20px); }
+}
+
+.invoice-modal-title {
+  font-size: 26px !important;
+  font-weight: 700 !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 14px !important;
+  margin: 0 !important;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.2) !important;
+  position: relative !important;
+  z-index: 1 !important;
+}
+
+.invoice-modal-title i {
+  font-size: 28px !important;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.2)) !important;
+}
+
+.invoice-modal-close-btn {
+  background: rgba(255, 255, 255, 0.25) !important;
+  border: 2px solid rgba(255, 255, 255, 0.3) !important;
+  color: white !important;
+  width: 45px !important;
+  height: 45px !important;
+  border-radius: 50% !important;
+  cursor: pointer !important;
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-size: 22px !important;
+  position: relative !important;
+  z-index: 1 !important;
+  backdrop-filter: blur(10px) !important;
+}
+
+.invoice-modal-close-btn:hover {
+  background: rgba(255, 255, 255, 0.35) !important;
+  transform: rotate(90deg) scale(1.1) !important;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3) !important;
+}
+
+.invoice-modal-close-btn:active {
+  transform: rotate(90deg) scale(0.95) !important;
+}
+
+/* Modal Body - Scrollable content */
+.invoice-modal-body {
+  padding: 35px !important;
+  max-height: calc(90vh - 250px) !important;
+  overflow-y: auto !important;
+  background: linear-gradient(180deg, #ffffff 0%, #fafafa 100%) !important;
+}
+
+.invoice-modal-body::-webkit-scrollbar {
+  width: 8px !important;
+}
+
+.invoice-modal-body::-webkit-scrollbar-track {
+  background: #f1f1f1 !important;
+  border-radius: 10px !important;
+}
+
+.invoice-modal-body::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #ff6b35 0%, #f7931e 100%) !important;
+  border-radius: 10px !important;
+}
+
+.invoice-modal-body::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #f7931e 0%, #ff6b35 100%) !important;
+}
+
+/* Stunning Table Design */
+.invoice-modal-table {
+  width: 100% !important;
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+  margin-top: 20px !important;
+}
+
+.invoice-modal-table thead th {
+  background: linear-gradient(135deg, #ff6b35 0%, #f7931e 100%) !important;
+  color: white !important;
+  padding: 18px 16px !important;
+  text-align: right !important;
+  font-weight: 700 !important;
+  font-size: 15px !important;
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 10 !important;
+  box-shadow: 0 2px 10px rgba(255, 107, 53, 0.2) !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.2) !important;
+}
+
+.invoice-modal-table thead th:first-child {
+  border-top-right-radius: 12px !important;
+}
+
+.invoice-modal-table thead th:last-child {
+  border-top-left-radius: 12px !important;
+}
+
+.invoice-modal-table tbody tr {
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  background: white !important;
+}
+
+.invoice-modal-table tbody tr:nth-child(even) {
+  background: #fafafa !important;
+}
+
+.invoice-modal-table tbody tr:hover {
+  background: rgba(255, 107, 53, 0.06) !important;
+  transform: translateX(-3px) !important;
+  box-shadow: 4px 0 0 #ff6b35 inset, 0 2px 8px rgba(255, 107, 53, 0.1) !important;
+}
+
+.invoice-modal-table tbody td {
+  padding: 16px !important;
+  border-bottom: 1px solid #e9ecef !important;
+  font-size: 14px !important;
+  color: #333 !important;
+  text-align: right !important;
+}
+
+.invoice-modal-table tbody tr:last-child td {
+  border-bottom: none !important;
+}
+
+.invoice-modal-table tbody tr:last-child td:first-child {
+  border-bottom-right-radius: 12px !important;
+}
+
+.invoice-modal-table tbody tr:last-child td:last-child {
+  border-bottom-left-radius: 12px !important;
+}
+
+.invoice-modal-table tfoot td {
+  padding: 16px !important;
+  text-align: right !important;
+  background: #f8f9fa !important;
+  font-weight: bold !important;
+  border-top: 2px solid #dee2e6 !important;
+}
+
+/* Empty State */
+.invoice-modal-empty {
+  text-align: center !important;
+  padding: 60px 20px !important;
+  color: #999 !important;
+}
+
+.invoice-modal-empty i {
+  font-size: 64px !important;
+  margin-bottom: 20px !important;
+  color: #ddd !important;
+}
+
+.invoice-modal-empty p {
+  font-size: 18px !important;
+  font-weight: 500 !important;
+}
+
+/* Premium Modal Footer */
+.invoice-modal-footer {
+  background: linear-gradient(180deg, #f8f9fa 0%, #e9ecef 100%) !important;
+  padding: 25px 35px !important;
+  border-top: 3px solid #dee2e6 !important;
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 20px !important;
+  box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.05) !important;
+}
+
+.invoice-modal-stats {
+  display: flex !important;
+  gap: 35px !important;
+  flex-wrap: wrap !important;
+}
+
+.invoice-stat-item {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+}
+
+.invoice-stat-label {
+  font-size: 13px !important;
+  color: #6c757d !important;
+  text-transform: uppercase !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.5px !important;
+}
+
+.invoice-stat-value {
+  font-size: 22px !important;
+  font-weight: 800 !important;
+  background: linear-gradient(135deg, #ff6b35 0%, #f7931e 100%) !important;
+  -webkit-background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+  background-clip: text !important;
+}
+
+.invoice-modal-print-btn {
+  background: linear-gradient(135deg, #ff6b35 0%, #f7931e 100%) !important;
+  color: white !important;
+  border: none !important;
+  padding: 14px 32px !important;
+  border-radius: 12px !important;
+  font-weight: 700 !important;
+  font-size: 15px !important;
+  cursor: pointer !important;
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  box-shadow: 0 6px 20px rgba(255, 107, 53, 0.35) !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+}
+
+.invoice-modal-print-btn:hover {
+  transform: translateY(-3px) !important;
+  box-shadow: 0 8px 25px rgba(255, 107, 53, 0.45) !important;
+}
+
+.invoice-modal-print-btn:active {
+  transform: translateY(-1px) !important;
+}
+
+/* Badge Styles */
+.invoice-badge {
+  display: inline-block !important;
+  padding: 6px 12px !important;
+  border-radius: 6px !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+}
+
+.invoice-badge-success {
+  background: #28a745 !important;
+  color: white !important;
+}
+
+.invoice-badge-danger {
+  background: #dc3545 !important;
+  color: white !important;
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .invoice-modal-overlay {
+    padding: 10px !important;
+  }
+  
+  .invoice-modal-container {
+    max-width: 100% !important;
+    border-radius: 20px !important;
+  }
+  
+  .invoice-modal-header {
+    padding: 22px 20px !important;
+  }
+  
+  .invoice-modal-title {
+    font-size: 20px !important;
+  }
+  
+  .invoice-modal-title i {
+    font-size: 22px !important;
+  }
+  
+  .invoice-modal-close-btn {
+    width: 38px !important;
+    height: 38px !important;
+    font-size: 18px !important;
+  }
+  
+  .invoice-modal-body {
+    padding: 20px !important;
+  }
+  
+  .invoice-modal-table {
+    font-size: 13px !important;
+  }
+  
+  .invoice-modal-table thead th,
+  .invoice-modal-table tbody td {
+    padding: 12px 10px !important;
+  }
+  
+  .invoice-modal-footer {
+    padding: 20px !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+  }
+  
+  .invoice-modal-stats {
+    gap: 20px !important;
+    justify-content: space-around !important;
+  }
+  
+  .invoice-modal-print-btn {
+    width: 100% !important;
+    justify-content: center !important;
+  }
+}

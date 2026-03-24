@@ -1,0 +1,320 @@
+/* Branches Management - Professional Styles */
+
+.branches-container-pro {
+  padding: 2rem;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+.branches-header-pro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 2rem;
+  padding-bottom: 1.5rem;
+  border-bottom: 3px solid var(--gray-100);
+  background: var(--orange-gradient);
+  padding: 2rem;
+  border-radius: var(--radius-xl);
+  color: white;
+  box-shadow: var(--shadow-orange-lg);
+}
+
+.branches-header-title-pro h1 {
+  font-size: 2rem;
+  font-weight: 700;
+  margin: 0 0 0.5rem 0;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+}
+
+.branches-header-title-pro p {
+  margin: 0;
+  opacity: 0.95;
+  font-size: 1.05rem;
+}
+
+.branches-tabs-pro {
+  display: flex;
+  gap: var(--spacing-sm);
+  margin-bottom: 2rem;
+  background: white;
+  padding: 0.5rem;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+
+.branches-tab-pro {
+  flex: 1;
+  padding: 0.85rem 1.25rem;
+  border: none;
+  background: transparent;
+  color: var(--gray-600);
+  font-weight: 600;
+  font-size: 1rem;
+  cursor: pointer;
+  transition: all var(--transition-base);
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-sm);
+}
+
+.branches-tab-pro:hover {
+  background: rgba(255, 107, 53, 0.1);
+  color: var(--primary-orange);
+}
+
+.branches-tab-pro.active {
+  background: var(--orange-gradient);
+  color: white;
+  box-shadow: var(--shadow-orange);
+}
+
+.branches-content-pro {
+  background: white;
+  border-radius: var(--radius-xl);
+  padding: 2rem;
+  box-shadow: var(--shadow-md);
+  min-height: 400px;
+}
+
+.branches-table-wrapper-pro {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+
+.transfer-form-pro {
+  max-width: 800px;
+  margin: 0 auto;
+}
+
+.transfer-form-row-pro {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--spacing-lg);
+  margin-bottom: var(--spacing-lg);
+}
+
+.transfer-form-group-pro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+
+.transfer-form-label-pro {
+  font-weight: 600;
+  color: var(--gray-700);
+  font-size: 0.95rem;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.transfer-form-label-pro i {
+  color: var(--primary-orange);
+}
+
+.transfer-select-pro {
+  width: 100%;
+  padding: 0.85rem 1rem;
+  border: 2px solid var(--gray-200);
+  border-radius: var(--radius-md);
+  font-size: 1rem;
+  transition: all var(--transition-base);
+  background: white;
+  cursor: pointer;
+}
+
+.transfer-select-pro:focus {
+  outline: none;
+  border-color: var(--primary-orange);
+  box-shadow: 0 0 0 3px rgba(255, 107, 53, 0.1);
+}
+
+.transfer-input-pro {
+  width: 100%;
+  padding: 0.85rem 1rem;
+  border: 2px solid var(--gray-200);
+  border-radius: var(--radius-md);
+  font-size: 1rem;
+  transition: all var(--transition-base);
+  background: white;
+}
+
+.transfer-input-pro:focus {
+  outline: none;
+  border-color: var(--primary-orange);
+  box-shadow: 0 0 0 3px rgba(255, 107, 53, 0.1);
+}
+
+.transfer-info-card-pro {
+  background: linear-gradient(135deg, rgba(255, 107, 53, 0.1), rgba(247, 147, 30, 0.1));
+  border: 2px solid rgba(255, 107, 53, 0.2);
+  border-radius: var(--radius-lg);
+  padding: 1.5rem;
+  margin-bottom: var(--spacing-lg);
+}
+
+.transfer-info-card-pro h4 {
+  color: var(--primary-orange);
+  margin: 0 0 1rem 0;
+  font-size: 1.1rem;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.transfer-info-grid-pro {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--spacing-md);
+}
+
+.transfer-info-item-pro {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.transfer-info-label-pro {
+  font-size: 0.85rem;
+  color: var(--gray-500);
+  font-weight: 500;
+}
+
+.transfer-info-value-pro {
+  font-size: 1.05rem;
+  color: var(--gray-800);
+  font-weight: 600;
+}
+
+.transfer-actions-pro {
+  display: flex;
+  gap: var(--spacing-md);
+  justify-content: flex-end;
+  margin-top: var(--spacing-xl);
+  padding-top: var(--spacing-lg);
+  border-top: 2px solid var(--gray-100);
+}
+
+.empty-state-pro {
+  text-align: center;
+  padding: 4rem 2rem;
+}
+
+.empty-state-pro i {
+  font-size: 4rem;
+  color: var(--gray-300);
+  margin-bottom: 1.5rem;
+  display: block;
+}
+
+.empty-state-pro h3 {
+  color: var(--gray-600);
+  margin-bottom: 0.5rem;
+  font-size: 1.5rem;
+}
+
+.empty-state-pro p {
+  color: var(--gray-500);
+  margin-bottom: 2rem;
+  font-size: 1.05rem;
+}
+
+/* Desktop Responsiveness */
+@media (min-width: 1200px) {
+  .branches-container-pro {
+    padding: 2.5rem 3rem;
+  }
+  
+  .branches-header-pro {
+    padding: 2.5rem;
+  }
+  
+  .branches-content-pro {
+    padding: 2.5rem;
+  }
+}
+
+/* Tablet Responsiveness */
+@media (max-width: 992px) {
+  .transfer-form-row-pro {
+    grid-template-columns: 1fr;
+  }
+  
+  .transfer-info-grid-pro {
+    grid-template-columns: 1fr;
+  }
+  
+  .branches-header-pro {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--spacing-md);
+  }
+}
+
+/* Mobile Responsiveness */
+@media (max-width: 768px) {
+  .branches-container-pro {
+    padding: 1rem;
+  }
+  
+  .branches-header-pro {
+    padding: 1.5rem;
+  }
+  
+  .branches-header-title-pro h1 {
+    font-size: 1.5rem;
+  }
+  
+  .branches-tabs-pro {
+    flex-direction: column;
+  }
+  
+  .branches-tab-pro {
+    width: 100%;
+  }
+  
+  .branches-content-pro {
+    padding: 1.25rem;
+  }
+  
+  .transfer-form-pro {
+    max-width: 100%;
+  }
+  
+  .transfer-actions-pro {
+    flex-direction: column-reverse;
+  }
+  
+  .transfer-actions-pro .btn-pro {
+    width: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .branches-header-title-pro h1 {
+    font-size: 1.25rem;
+  }
+  
+  .branches-header-title-pro p {
+    font-size: 0.9rem;
+  }
+  
+  .empty-state-pro {
+    padding: 2rem 1rem;
+  }
+  
+  .empty-state-pro i {
+    font-size: 3rem;
+  }
+  
+  .empty-state-pro h3 {
+    font-size: 1.25rem;
+  }
+}
