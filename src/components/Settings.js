@@ -193,8 +193,9 @@ const Settings = ({ user }) => {
   };
 
   const exportData = () => {
+    // Collect all data using proper keys from the system
     const data = {
-      patients: JSON.parse(localStorage.getItem('patients') || '[]'),
+      patients: JSON.parse(localStorage.getItem('customers') || '[]'),
       appointments: JSON.parse(localStorage.getItem('appointments') || '[]'),
       treatments: JSON.parse(localStorage.getItem('treatments') || '[]'),
       services: JSON.parse(localStorage.getItem('services') || '[]'),
@@ -202,6 +203,17 @@ const Settings = ({ user }) => {
       settings: JSON.parse(localStorage.getItem('settings') || '[]'),
       medicalRecords: JSON.parse(localStorage.getItem('medicalRecords') || '[]'),
       invoices: JSON.parse(localStorage.getItem('invoices') || '[]'),
+      products: JSON.parse(localStorage.getItem('products') || '[]'),
+      expenses: JSON.parse(localStorage.getItem('expenses') || '[]'),
+      categories: JSON.parse(localStorage.getItem('categories') || '[]'),
+      suppliers: JSON.parse(localStorage.getItem('suppliers') || '[]'),
+      bankAccounts: JSON.parse(localStorage.getItem('dental_clinic_bank_accounts') || '[]'),
+      insuranceCompanies: JSON.parse(localStorage.getItem('dental_clinic_insurance_companies') || '[]'),
+      inventoryLogs: JSON.parse(localStorage.getItem('inventory_logs') || '[]'),
+      stockMovements: JSON.parse(localStorage.getItem('stock_movements') || '[]'),
+      assetCategories: JSON.parse(localStorage.getItem('assetCategories') || '[]'),
+      assets: JSON.parse(localStorage.getItem('assets') || '[]'),
+      maintenanceLogs: JSON.parse(localStorage.getItem('maintenanceLogs') || '[]'),
       exportDate: new Date().toISOString()
     };
 
@@ -227,7 +239,8 @@ const Settings = ({ user }) => {
       try {
         const data = JSON.parse(event.target.result);
 
-        if (data.patients) localStorage.setItem('patients', JSON.stringify(data.patients));
+        // Restore to localStorage using the proper local storage keys
+        if (data.patients) localStorage.setItem('customers', JSON.stringify(data.patients));
         if (data.appointments) localStorage.setItem('appointments', JSON.stringify(data.appointments));
         if (data.treatments) localStorage.setItem('treatments', JSON.stringify(data.treatments));
         if (data.services) localStorage.setItem('services', JSON.stringify(data.services));
@@ -235,6 +248,20 @@ const Settings = ({ user }) => {
         if (data.settings) localStorage.setItem('settings', JSON.stringify(data.settings));
         if (data.medicalRecords) localStorage.setItem('medicalRecords', JSON.stringify(data.medicalRecords));
         if (data.invoices) localStorage.setItem('invoices', JSON.stringify(data.invoices));
+        if (data.products) localStorage.setItem('products', JSON.stringify(data.products));
+        if (data.expenses) localStorage.setItem('expenses', JSON.stringify(data.expenses));
+        if (data.categories) localStorage.setItem('categories', JSON.stringify(data.categories));
+        if (data.suppliers) localStorage.setItem('suppliers', JSON.stringify(data.suppliers));
+        if (data.bankAccounts) localStorage.setItem('dental_clinic_bank_accounts', JSON.stringify(data.bankAccounts));
+        if (data.insuranceCompanies) localStorage.setItem('dental_clinic_insurance_companies', JSON.stringify(data.insuranceCompanies));
+        if (data.inventoryLogs) localStorage.setItem('inventory_logs', JSON.stringify(data.inventoryLogs));
+        if (data.stockMovements) localStorage.setItem('stock_movements', JSON.stringify(data.stockMovements));
+        if (data.assetCategories) localStorage.setItem('assetCategories', JSON.stringify(data.assetCategories));
+        if (data.assets) localStorage.setItem('assets', JSON.stringify(data.assets));
+        if (data.maintenanceLogs) localStorage.setItem('maintenanceLogs', JSON.stringify(data.maintenanceLogs));
+
+        // Let the system sync it naturally next load
+        localStorage.setItem('needsFullSync', 'true');
 
         setMessage('تم استيراد البيانات بنجاح');
         setTimeout(() => {
@@ -242,6 +269,7 @@ const Settings = ({ user }) => {
           window.location.reload();
         }, 3000);
       } catch (error) {
+        console.error(error);
         setMessage('خطأ في استيراد البيانات: ملف غير صالح');
         setTimeout(() => setMessage(''), 3000);
       }

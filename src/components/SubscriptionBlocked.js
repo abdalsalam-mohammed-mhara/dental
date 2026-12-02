@@ -27,7 +27,7 @@ const SubscriptionBlocked = ({ onLogout, orgData, message }) => {
                     <br />
                     يرجى التواصل مع الإدارة للتفعيل أو التجديد عبر الهاتف:
                     <br />
-                    <span style={{ fontWeight: 'bold', fontSize: '24px', color: '#3498db', display: 'block', marginTop: '10px' }}>0913024449</span>
+                    <span style={{ fontWeight: 'bold', fontSize: '24px', color: '#3498db', display: 'block', marginTop: '10px' }}>0920216716</span>
                 </p>
 
                 <div style={{ borderTop: '1px solid #eee', paddingTop: '20px', marginBottom: '25px' }}>

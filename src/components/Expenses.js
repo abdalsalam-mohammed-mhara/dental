@@ -9,10 +9,12 @@ import {
 } from '../utils/storage';
 import { useBranch } from '../context/BranchContext';
 import { useModal } from '../contexts/ModalContext';
+import { useDraggableScroll } from '../hooks/useDraggableScroll';
 
 const Expenses = ({ user }) => {
   const { activeBranch } = useBranch();
   const { showSuccess, showError, showDeleteConfirm } = useModal();
+  const tableScroll = useDraggableScroll();
   const [expenses, setExpenses] = useState([]);
   const [filteredExpenses, setFilteredExpenses] = useState([]);
   const [showAddForm, setShowAddForm] = useState(false);
@@ -466,11 +468,19 @@ const Expenses = ({ user }) => {
             </div>
             <div className="card-body p-0">
               {/* تحسين السكرول للشاشات الصغيرة */}
-              <div className="table-scroll-container" style={{
-                maxHeight: '400px',
-                overflow: 'auto',
-                position: 'relative'
-              }}>
+              <div 
+                className={`table-scroll-container ${tableScroll.className}`} 
+                ref={tableScroll.ref}
+                onMouseDown={tableScroll.onMouseDown}
+                onMouseLeave={tableScroll.onMouseLeave}
+                onMouseUp={tableScroll.onMouseUp}
+                onMouseMove={tableScroll.onMouseMove}
+                style={{
+                  ...tableScroll.style,
+                  maxHeight: '400px',
+                  overflow: 'auto',
+                  position: 'relative'
+                }}>
                 <div style={{ minWidth: '600px' }}>
                   <table className="table table-sm table-hover mb-0">
                     <thead style={{ position: 'sticky', top: 0, background: 'white', zIndex: 10 }}>

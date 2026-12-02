@@ -1,0 +1,88 @@
+// Thin fetch wrapper for the Laravel API (/api/v1).
+// The token lives in sessionStorage by default, or localStorage when the user ticks "remember me".
+// Only the token is stored in the browser; all business data comes from the server.
+
+const BASE = (import.meta.env.VITE_API_URL || '') + '/api/v1';
+const TOKEN_KEY = 'mp_token';
+
+export class ApiError extends Error {
+  constructor(status, body) {
+    super(body?.message || `HTTP ${status}`);
+    this.status = status;
+    this.errors = body?.errors || {};
+    this.code = body?.code;
+    this.body = body;
+  }
+
+  /** First validation message for a field, if any. */
+  field(name) {
+    return this.errors?.[name]?.[0];
+  }
+}
+
+export const tokenStore = {
+  get: () => sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY),
+  set(token, remember) {
+    this.clear();
+    (remember ? localStorage : sessionStorage).setItem(TOKEN_KEY, token);
+  },
+  clear() {
+    sessionStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(TOKEN_KEY);
+  },
+};
+
+let onUnauthorized = () => {};
+export const setUnauthorizedHandler = (fn) => {
+  onUnauthorized = fn;
+};
+
+function buildQuery(params) {
+  if (!params) return '';
+  const qs = new URLSearchParams();
+  const add = (key, value) => {
+    if (value === undefined || value === null || value === '') return;
+    if (typeof value === 'object' && !Array.isArray(value)) {
+      Object.entries(value).forEach(([k, v]) => add(`${key}[${k}]`, v));
+    } else {
+      qs.append(key, value);
+    }
+  };
+  Object.entries(params).forEach(([k, v]) => add(k, v));
+  const s = qs.toString();
+  return s ? `?${s}` : '';
+}
+
+async function request(method, path, { body, params } = {}) {
+  const headers = { Accept: 'application/json', 'Accept-Language': document.documentElement.lang || 'ar' };
+  const token = tokenStore.get();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+
+  let res;
+  try {
+    res = await fetch(BASE + path + buildQuery(params), {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, { message: 'network' });
+  }
+
+  const data = res.status === 204 ? null : await res.json().catch(() => null);
+  if (res.status === 401) {
+    tokenStore.clear();
+    onUnauthorized();
+  }
+  if (!res.ok) throw new ApiError(res.status, data);
+  return data;
+}
+
+export const api = {
+  get: (path, params) => request('GET', path, { params }),
+  post: (path, body) => request('POST', path, { body: body ?? {} }),
+  patch: (path, body) => request('PATCH', path, { body }),
+  put: (path, body) => request('PUT', path, { body }),
+  delete: (path) => request('DELETE', path),
+};

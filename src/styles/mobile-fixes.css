@@ -3,6 +3,32 @@
    Covers: Sales, Reports, DentistDashboard, and all pages
    ================================================================ */
 
+/* ================================================================
+   Draggable Scroll Utilities (Global)
+   ================================================================ */
+.table-responsive {
+    cursor: grab;
+    -webkit-overflow-scrolling: touch;
+}
+.table-responsive:active {
+    cursor: grabbing;
+}
+.table-responsive::-webkit-scrollbar {
+    height: 8px;
+    width: 8px;
+}
+.table-responsive::-webkit-scrollbar-track {
+    background: #f1f1f1;
+    border-radius: 4px;
+}
+.table-responsive::-webkit-scrollbar-thumb {
+    background: #c1c1c1;
+    border-radius: 4px;
+}
+.table-responsive::-webkit-scrollbar-thumb:hover {
+    background: #a8a8a8;
+}
+
 /* === Tablet breakpoint (768px - 1024px) === */
 @media (max-width: 1024px) {
 

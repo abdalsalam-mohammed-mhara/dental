@@ -1,0 +1,32 @@
+@import "tailwindcss";
+@import "@fontsource/ibm-plex-sans-arabic/400.css";
+@import "@fontsource/ibm-plex-sans-arabic/500.css";
+@import "@fontsource/ibm-plex-sans-arabic/600.css";
+@import "@fontsource/ibm-plex-sans-arabic/700.css";
+
+/* Calm medical palette: teal primary, slate neutrals. */
+@theme {
+  --font-sans: "IBM Plex Sans Arabic", system-ui, "Segoe UI", sans-serif;
+  --color-brand-50: #effcf9;
+  --color-brand-100: #c9f5ec;
+  --color-brand-200: #94eadb;
+  --color-brand-300: #57d7c5;
+  --color-brand-400: #29bcab;
+  --color-brand-500: #12a092;
+  --color-brand-600: #0c8078;
+  --color-brand-700: #0f6661;
+  --color-brand-800: #11524f;
+  --color-brand-900: #134442;
+}
+
+html, body, #root { height: 100%; }
+body { @apply bg-slate-50 text-slate-800 antialiased; }
+
+/* Numbers stay left-to-right inside RTL text (amounts, dates, phone numbers). */
+.num { direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
+
+/* Thin scrollbars for tables and the sidebar. */
+.scroll-thin { scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent; }
+
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.animate-toast { animation: toast-in .2s ease-out; }

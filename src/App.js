@@ -51,7 +51,23 @@ function App() {
       return null;
     }
   });
-  const [currentPage, setCurrentPage] = useState('dashboard');
+  const [currentPage, setCurrentPageState] = useState(() => {
+    try {
+      return localStorage.getItem('currentPage') || 'dashboard';
+    } catch (e) {
+      return 'dashboard';
+    }
+  });
+
+  // Wrapper to persist page in localStorage
+  const setCurrentPage = (page) => {
+    setCurrentPageState(page);
+    try {
+      localStorage.setItem('currentPage', page);
+    } catch (e) {
+      console.error('[App] Error saving current page:', e);
+    }
+  };
   const [isLoading, setIsLoading] = useState(() => {
     // Optimistic Boot: If we have a cached user, don't show the global loading spinner.
     // Show the app immediately and validate in the background.
@@ -235,7 +251,7 @@ function App() {
     if (newOrgId) {
       // Load org name and store as appSettings for Navbar
       try {
-        const orgRes = await firebaseService.getOne('organizations', newOrgId, newOrgId);
+        const orgRes = await firebaseService.getOne(newOrgId, 'organizations', newOrgId);
         if (orgRes.success && orgRes.data) {
           const currentOrg = orgRes.data;
           setCurrentOrgData(currentOrg);

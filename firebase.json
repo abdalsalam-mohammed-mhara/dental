@@ -1,5 +1,6 @@
 {
     "hosting": {
+        "site": "dental-system-46ae6",
         "public": "build",
         "ignore": [
             "firebase.json",

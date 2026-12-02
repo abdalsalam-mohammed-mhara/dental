@@ -10,6 +10,7 @@ import {
 } from '../utils/storage';
 import { useBranch } from '../context/BranchContext';
 import { useModal } from '../contexts/ModalContext';
+import { useDraggableScroll } from '../hooks/useDraggableScroll';
 
 const Patients = () => {
   const { activeBranch } = useBranch();
@@ -25,6 +26,9 @@ const Patients = () => {
   const [loading, setLoading] = useState(true);
   const [settings, setSettings] = useState({});
   const [selectedTab, setSelectedTab] = useState('personal');
+
+  const patientInvoicesScroll = useDraggableScroll();
+  const tabsScroll = useDraggableScroll();
 
   // Medical form data
   const [formData, setFormData] = useState({
@@ -1297,10 +1301,18 @@ const Patients = () => {
               </div>
             </div>
 
-            <div className="modal-body" style={{ overflow: 'hidden', height: 'calc(90vh - 120px)' }}>
+            <div className="modal-body" style={{ overflowY: 'auto', height: 'calc(90vh - 120px)' }}>
               {/* Tabs Navigation - بتنسيق محسن */}
-              <nav className="mb-4">
-                <div className="nav nav-tabs" id="patientTabs" style={{ borderBottom: '2px solid #4a90e2' }}>
+              <nav 
+                className={`mb-4 ${tabsScroll.className}`}
+                ref={tabsScroll.ref}
+                onMouseDown={tabsScroll.onMouseDown}
+                onMouseLeave={tabsScroll.onMouseLeave}
+                onMouseUp={tabsScroll.onMouseUp}
+                onMouseMove={tabsScroll.onMouseMove}
+                style={{ ...tabsScroll.style, paddingBottom: '10px' }}
+              >
+                <div className="nav nav-tabs flex-nowrap" id="patientTabs" style={{ borderBottom: '2px solid #4a90e2', flexWrap: 'nowrap' }}>
                   <button
                     className={`nav-link ${selectedTab === 'personal' ? 'active' : ''}`}
                     onClick={() => setSelectedTab('personal')}
@@ -1578,8 +1590,17 @@ const Patients = () => {
                       <h6 className="mb-0"><i className="fas fa-history me-2"></i>سجل العلاجات</h6>
                     </div>
                     <div className="card-body">
-                      <div className="table-responsive" style={{ maxHeight: '400px' }}>
-                        <table className="table table-hover">
+                      <div className="table-scroll-container">
+                        <div 
+                          className={`table-responsive ${patientInvoicesScroll.className}`}
+                          ref={patientInvoicesScroll.ref}
+                          onMouseDown={patientInvoicesScroll.onMouseDown}
+                          onMouseLeave={patientInvoicesScroll.onMouseLeave}
+                          onMouseUp={patientInvoicesScroll.onMouseUp}
+                          onMouseMove={patientInvoicesScroll.onMouseMove}
+                          style={{ ...patientInvoicesScroll.style, maxHeight: '400px' }}
+                        >
+                          <table className="table table-hover" style={{ minWidth: '600px' }}>
                           <thead>
                             <tr>
                               <th>التاريخ</th>
@@ -1633,6 +1654,7 @@ const Patients = () => {
                       </div>
                     </div>
                   </div>
+                </div>
                 )}
 
                 {/* Financial Status Tab - محدثة */}

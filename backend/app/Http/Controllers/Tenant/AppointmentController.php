@@ -1,0 +1,119 @@
+<?php
+
+namespace App\Http\Controllers\Tenant;
+
+use App\Http\Concerns\ListsResources;
+use App\Http\Controllers\Controller;
+use App\Models\Appointment;
+use App\Models\User;
+use App\Services\AppointmentService;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+/**
+ * Users with appointments.manage see and manage the whole schedule.
+ * Users with only appointments.view (doctors by default) see their own appointments only.
+ */
+class AppointmentController extends Controller
+{
+    use ListsResources;
+
+    public function __construct(protected AppointmentService $service, protected TenantContext $tenant) {}
+
+    public function index(Request $request): JsonResponse
+    {
+        $this->authorize('appointments.view');
+
+        $query = Appointment::with(['patient:id,file_number,first_name,last_name,phone', 'doctor:id,name', 'service:id,name', 'branch:id,name']);
+        if (! $request->user()->hasPermission('appointments.manage')) {
+            $query->where('doctor_id', $request->user()->id);
+        }
+        $this->whereLocalDateRange($request, $query, 'starts_at');
+
+        return response()->json($this->paginateList($request, $query, [], ['doctor_id', 'patient_id', 'status', 'branch_id'], ['starts_at'], 'starts_at'));
+    }
+
+    public function show(Request $request, Appointment $appointment): JsonResponse
+    {
+        $this->authorize('appointments.view');
+        $this->ensureVisible($request, $appointment);
+
+        return response()->json(['data' => $appointment->load(['patient', 'doctor:id,name', 'service', 'branch:id,name', 'invoice'])]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $this->authorize('appointments.manage');
+        $appointment = $this->service->book($this->validated($request), $request->user());
+
+        return response()->json(['data' => $appointment->load(['patient:id,first_name,last_name', 'doctor:id,name'])], 201);
+    }
+
+    public function update(Request $request, Appointment $appointment): JsonResponse
+    {
+        $this->authorize('appointments.manage');
+
+        return response()->json(['data' => $this->service->reschedule($appointment, $this->validated($request, true))]);
+    }
+
+    public function changeStatus(Request $request, Appointment $appointment): JsonResponse
+    {
+        $this->authorize('appointments.view');
+        $this->ensureVisible($request, $appointment);
+        $data = $request->validate([
+            'status' => ['required', Rule::in(Appointment::STATUSES)],
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        // Doctors may move their own patient through the visit; front-desk actions need manage.
+        $doctorSteps = ['in_progress', 'completed'];
+        if (! in_array($data['status'], $doctorSteps, true)) {
+            $this->authorize('appointments.manage');
+        }
+
+        return response()->json(['data' => $this->service->changeStatus($appointment, $data['status'], $data['reason'] ?? null)]);
+    }
+
+    public function availability(Request $request): JsonResponse
+    {
+        $this->authorize('appointments.view');
+        $data = $request->validate([
+            'doctor_id' => ['required', 'integer'],
+            'date' => ['required', 'date_format:Y-m-d'],
+            'slot_minutes' => ['nullable', 'integer', 'min:5', 'max:240'],
+        ]);
+
+        return response()->json($this->service->availability((int) $data['doctor_id'], $data['date'], (int) ($data['slot_minutes'] ?? 30)));
+    }
+
+    public function doctors(): JsonResponse
+    {
+        $this->authorize('appointments.view');
+
+        return response()->json(['data' => User::where('organization_id', $this->tenant->id())->where('is_active', true)
+            ->whereHas('roles', fn ($q) => $q->where('code', 'doctor'))->orderBy('name')->get(['id', 'name', 'branch_id'])]);
+    }
+
+    protected function ensureVisible(Request $request, Appointment $appointment): void
+    {
+        abort_unless($request->user()->hasPermission('appointments.manage') || $appointment->doctor_id === $request->user()->id, 404);
+    }
+
+    protected function validated(Request $request, bool $updating = false): array
+    {
+        $orgId = $this->tenant->id();
+        $req = $updating ? 'sometimes' : 'required';
+
+        return $request->validate([
+            'patient_id' => [$updating ? 'prohibited' : 'required', 'integer', Rule::exists('patients', 'id')->where('organization_id', $orgId)->whereNull('deleted_at')],
+            'doctor_id' => [$req, 'integer'],
+            'service_id' => ['nullable', 'integer', Rule::exists('services', 'id')->where('organization_id', $orgId)->whereNull('deleted_at')],
+            'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')->where('organization_id', $orgId)->whereNull('deleted_at')],
+            'starts_at' => [$req, 'date'],
+            'duration_minutes' => ['nullable', 'integer', 'min:5', 'max:720'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+    }
+}

@@ -19,17 +19,27 @@ import {
 } from '../utils/storage';
 import { useBranch } from '../context/BranchContext';
 import { useModal } from '../contexts/ModalContext';
+import { useDraggableScroll } from '../hooks/useDraggableScroll';
 
 const Sales = ({ user }) => {
   const { activeBranch } = useBranch();
   const { showError, showSuccess, showConfirm } = useModal();
+  const appointmentsScroll = useDraggableScroll();
+  const debtTableScroll = useDraggableScroll();
 
   // States for treatments
   const [products, setProducts] = useState([]);
   const [filteredProducts, setFilteredProducts] = useState([]);
   const [cart, setCart] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
-  const [activeTab, setActiveTab] = useState('services');
+  const [activeTab, setActiveTabState] = useState(() => {
+    return localStorage.getItem('salesActiveTab') || 'services';
+  });
+
+  const setActiveTab = (tab) => {
+    setActiveTabState(tab);
+    localStorage.setItem('salesActiveTab', tab);
+  };
 
   // States for patients
   const [customers, setCustomers] = useState([]);
@@ -63,9 +73,12 @@ const Sales = ({ user }) => {
   const [selectedDoctor, setSelectedDoctor] = useState('');
   const [doctorSchedules, setDoctorSchedules] = useState({});
   const [showDoctorSchedules, setShowDoctorSchedules] = useState(false);
+  const [doctorCasePercentage, setDoctorCasePercentage] = useState('');
 
   // States for treatment completion
-  const [discount, setDiscount] = useState('');
+  const [servicesDiscount, setServicesDiscount] = useState('');
+  const [materialsDiscount, setMaterialsDiscount] = useState('');
+  const [discount, setDiscount] = useState(''); // Legacy/Overall discount if needed or just kept for compatibility
   const [paidServices, setPaidServices] = useState('');     // المدفوع للخدمات
   const [paidMaterials, setPaidMaterials] = useState('');   // المدفوع للمواد
   const [remainingAmount, setRemainingAmount] = useState(0);
@@ -405,7 +418,7 @@ const Sales = ({ user }) => {
       setFilteredDoctors(doctors);
     } else {
       const filtered = doctors.filter(doctor =>
-        (doctor.username || '').toLowerCase().includes(doctorSearch.toLowerCase()) ||
+        (doctor.name || '').toLowerCase().includes(doctorSearch.toLowerCase()) ||
         (doctor.email || '').toLowerCase().includes(doctorSearch.toLowerCase())
       );
       setFilteredDoctors(filtered);
@@ -760,13 +773,15 @@ const Sales = ({ user }) => {
   }, [cart]);
 
   const calculateTotal = useCallback(() => {
-    const subtotal = cart.reduce((total, item) => {
-      const price = item.price || item.salePrice || 0;
-      return total + (price * (item.quantity || 1));
-    }, 0);
-    const discountValue = parseFloat(discount) || 0;
-    return Math.max(0, subtotal - discountValue);
-  }, [cart, discount]);
+    const sTotal = getServicesTotal();
+    const mTotal = getMaterialsTotal();
+    
+    const sDiscount = parseFloat(servicesDiscount) || 0;
+    const mDiscount = parseFloat(materialsDiscount) || 0;
+    const overallDiscount = parseFloat(discount) || 0;
+
+    return Math.max(0, sTotal + mTotal - sDiscount - mDiscount - overallDiscount);
+  }, [getServicesTotal, getMaterialsTotal, servicesDiscount, materialsDiscount, discount]);
 
   const calculateRemainingAmount = useCallback(() => {
     const total = calculateTotal();
@@ -1158,6 +1173,11 @@ const Sales = ({ user }) => {
       return;
     }
 
+    if (selectedDoctor && !doctorCasePercentage) {
+      await showError('يرجى تحديد نسبة الطبيب من هذه الحالة');
+      return;
+    }
+
     const finalDoctor = hasServices ? selectedDoctor : selectedDoctor || '';
 
     // التحقق من صحة المبالغ المدفوعة
@@ -1287,7 +1307,9 @@ const Sales = ({ user }) => {
           toothNumber: item.toothNumber || ''
         })),
         subtotal: cart.reduce((sum, item) => sum + ((item.price || item.salePrice || 0) * (item.quantity || 1)), 0),
-        discount: parseFloat(discount) || 0,
+        discount: (parseFloat(servicesDiscount) || 0) + (parseFloat(materialsDiscount) || 0) + (parseFloat(discount) || 0),
+        servicesDiscount: parseFloat(servicesDiscount) || 0,
+        materialsDiscount: parseFloat(materialsDiscount) || 0,
         giftDiscount: 0,
         paidServices: paidServicesVal,
         paidMaterials: paidMaterialsVal,
@@ -1309,7 +1331,8 @@ const Sales = ({ user }) => {
         hasServices,
         hasMaterials,
         isDebtPayment: false,
-        isPendingExport: false // الفاتورة الجديدة ليست معلقة
+        isPendingExport: false, // الفاتورة الجديدة ليست معلقة
+        doctorCasePercentage: parseFloat(doctorCasePercentage) || 0
       };
 
       await addInvoice(treatmentInvoice);
@@ -1333,6 +1356,8 @@ const Sales = ({ user }) => {
         lastVisit: ''
       });
       setDiscount('');
+      setServicesDiscount('');
+      setMaterialsDiscount('');
       setPaidServices('');
       setPaidMaterials('');
       setInsuranceCoverage('');
@@ -1341,6 +1366,7 @@ const Sales = ({ user }) => {
       setNextAppointmentTime('09:00');
       setMedicalInstructions('');
       setSelectedDoctor('');
+      setDoctorCasePercentage('');
       setSelectedBankAccount('');
       setPaymentDetails({
         cardNumber: '',
@@ -1660,7 +1686,7 @@ const Sales = ({ user }) => {
               <div class="info-row"><span class="info-label">الاسم:</span> ${invoice.patientName}</div>
               ${invoice.patientInfo?.phone ? `<div class="info-row"><span class="info-label">الهاتف:</span> ${invoice.patientInfo.phone}</div>` : ''}
               ${invoice.patientInfo?.age ? `<div class="info-row"><span class="info-label">العمر:</span> ${invoice.patientInfo.age}</div>` : ''}
-              ${invoice.patientInfo?.gender ? `<div class="info-row"><span class="info-label">الجنس:</span> ${invoice.patientInfo.gender}</div>` : ''}
+              ${invoice.patientInfo?.gender ? `<div class="info-row"><span class="info-label">الجنس:</span> ${invoice.patientInfo.gender === 'male' ? 'ذكر' : (invoice.patientInfo.gender === 'female' ? 'أنثى' : invoice.patientInfo.gender)}</div>` : ''}
             </div>
           </div>
           
@@ -3497,10 +3523,10 @@ const Sales = ({ user }) => {
             </button>
             <button
               className="btn btn-info btn-sm flex-fill"
-              onClick={() => setShowAppointmentsTab(!showAppointmentsTab)}
+              onClick={() => setShowAppointmentsTab(true)}
             >
               <i className="fas fa-calendar-alt me-1"></i>
-              {showAppointmentsTab ? 'إخفاء الحجوزات' : 'عرض الحجوزات'}
+              عرض الحجوزات
             </button>
             <button
               className="btn btn-warning btn-sm flex-fill"
@@ -3715,16 +3741,24 @@ const Sales = ({ user }) => {
         </div>
       )}
 
+      {/* نافذة منبثقة لعرض الحجوزات */}
       {showAppointmentsTab && (
-        <div className="card mb-3">
-          <div className="card-header py-2">
-            <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
-              <h6 className="mb-0">
-                <i className="fas fa-calendar-alt me-2"></i>
+        <div className="modal-overlay" onClick={() => setShowAppointmentsTab(false)}>
+          <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '95%', width: '1100px', margin: '20px auto', maxHeight: '90vh', overflowY: 'auto' }}>
+            <div className="modal-header py-2 sticky-top bg-white" style={{ borderBottom: '2px solid #4a90e2' }}>
+              <h6 className="modal-title mb-0">
+                <i className="fas fa-calendar-alt me-2" style={{ color: '#4a90e2' }}></i>
                 الحجوزات المجدولة ({filteredAppointments.length})
               </h6>
-              <div className="d-flex flex-wrap align-items-center gap-2">
-                <div className="position-relative" style={{ minWidth: '200px' }}>
+              <button
+                type="button"
+                className="btn-close"
+                onClick={() => setShowAppointmentsTab(false)}
+              ></button>
+            </div>
+            <div className="modal-body p-2">
+              <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
+                <div className="position-relative flex-grow-1" style={{ minWidth: '200px' }}>
                   <input
                     type="text"
                     className="form-control form-control-sm"
@@ -3791,139 +3825,139 @@ const Sales = ({ user }) => {
                   طباعة الكل
                 </button>
               </div>
-            </div>
-          </div>
-          <div className="card-body p-0">
-            <div
-              ref={appointmentsTableContainerRef}
-              style={{
-                maxHeight: 'calc(40px * 4 + 36px)',
-                overflowY: 'auto',
-                overflowX: 'auto',
-                borderBottom: '1px solid #dee2e6'
-              }}
-            >
-              <table className="table table-hover mb-0 mobile-card-table" style={{ minWidth: '900px' }}>
-                <thead style={{ position: 'sticky', top: 0, background: '#fff', zIndex: 1 }}>
-                  <tr>
-                    <th width="50">#</th>
-                    <th>اسم المريض</th>
-                    <th>رقم الهاتف</th>
-                    <th>الطبيب</th>
-                    <th>التاريخ</th>
-                    <th>الوقت</th>
-                    <th>الحالة</th>
-                    <th>المؤقت</th>
-                    <th width="160" className="text-center">الإجراءات</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredAppointments.map((appointment, index) => {
-                    const timer = timers[appointment.id];
-                    const isTimerActive = timer?.active;
-                    const elapsed = timer?.elapsed || 0;
-                    const timerDisplay = isTimerActive ? 'جاري...' : (elapsed ? formatTime(elapsed) : '');
-                    const isCompleted = appointment.status === 'completed';
-                    return (
-                      <tr key={appointment.id}>
-                        <td data-label="#" className="fw-bold">{index + 1}</td>
-                        <td data-label="اسم المريض">
-                          <strong>{appointment.patientName}</strong>
-                        </td>
-                        <td data-label="رقم الهاتف">{appointment.phone || 'غير مسجل'}</td>
-                        <td data-label="الطبيب">{appointment.doctor}</td>
-                        <td data-label="التاريخ">
-                          {new Date(appointment.date).toLocaleDateString('ar-LY')}
-                        </td>
-                        <td data-label="الوقت">{appointment.time}</td>
-                        <td data-label="الحالة">
-                          {isCompleted ? (
-                            <span className="badge bg-success">مكتمل</span>
-                          ) : (
-                            <select
-                              className={`form-select form-select-sm ${appointment.status === 'in-progress' ? 'bg-warning' : ''}`}
-                              value={appointment.status}
-                              onChange={(e) => {
-                                const newStatus = e.target.value;
-                                updateAppointmentStatus(appointment.id, newStatus);
-                                if (newStatus === 'in-progress') {
-                                  startTimer(appointment.id);
-                                } else if (newStatus === 'completed') {
-                                  stopTimer(appointment.id);
-                                }
-                              }}
-                              style={{ width: '130px' }}
-                            >
-                              <option value="scheduled">⏳ قيد الانتظار</option>
-                              <option value="in-progress">🔧 قيد التنفيذ</option>
-                              <option value="completed">✅ مكتمل</option>
-                            </select>
-                          )}
-                        </td>
-                        <td data-label="المؤقت">
-                          {appointment.status === 'in-progress' && !isCompleted && (
-                            <>
-                              {!isTimerActive ? (
-                                <button
-                                  className="btn btn-sm btn-success"
-                                  onClick={() => startTimer(appointment.id)}
-                                >
-                                  <i className="fas fa-play me-1"></i>
-                                  بدء
-                                </button>
-                              ) : (
-                                <button
-                                  className="btn btn-sm btn-danger"
-                                  onClick={() => stopTimer(appointment.id)}
-                                >
-                                  <i className="fas fa-stop me-1"></i>
-                                  إنهاء ({formatTime(elapsed)})
-                                </button>
-                              )}
-                            </>
-                          )}
-                          {appointment.status !== 'in-progress' && timerDisplay && !isCompleted && (
-                            <span className="badge bg-info">{timerDisplay}</span>
-                          )}
-                        </td>
-                        <td data-label="الإجراءات">
-                          <div className="btn-group btn-group-sm d-flex justify-content-center">
-                            <button
-                              className="btn btn-warning"
-                              onClick={() => editAppointment(appointment)}
-                              title="تعديل الموعد"
-                            >
-                              <i className="fas fa-edit"></i>
-                            </button>
-                            <button
-                              className="btn btn-info"
-                              onClick={() => printSingleAppointment(appointment)}
-                              title="طباعة الموعد"
-                            >
-                              <i className="fas fa-print"></i>
-                            </button>
-                            <button
-                              className="btn btn-danger"
-                              onClick={() => deleteAppointment(appointment.id)}
-                              title="حذف الموعد"
-                            >
-                              <i className="fas fa-trash"></i>
-                            </button>
-                          </div>
-                        </td>
+              <div className="table-scroll-container">
+                <div
+                  className={`table-responsive ${appointmentsScroll.className}`}
+                  ref={(el) => { appointmentsTableContainerRef.current = el; appointmentsScroll.ref.current = el; }}
+                  onMouseDown={appointmentsScroll.onMouseDown}
+                  onMouseLeave={appointmentsScroll.onMouseLeave}
+                  onMouseUp={appointmentsScroll.onMouseUp}
+                  onMouseMove={appointmentsScroll.onMouseMove}
+                  style={{ ...appointmentsScroll.style, maxHeight: '450px', overflowY: 'auto' }}
+                >
+                  <table className="table table-hover mb-0" style={{ minWidth: '900px' }}>
+                    <thead style={{ position: 'sticky', top: 0, background: '#f8f9fa', zIndex: 1 }}>
+                      <tr>
+                        <th width="50">#</th>
+                        <th>اسم المريض</th>
+                        <th>رقم الهاتف</th>
+                        <th>الطبيب</th>
+                        <th>التاريخ</th>
+                        <th>الوقت</th>
+                        <th>الحالة</th>
+                        <th>المؤقت</th>
+                        <th width="160" className="text-center">الإجراءات</th>
                       </tr>
-                    );
-                  })}
-                  {filteredAppointments.length === 0 && (
-                    <tr>
-                      <td colSpan="9" className="text-center py-4">
-                        <i className="fas fa-calendar-times fa-2x text-muted mb-2"></i>
-                        <p className="text-muted">لا توجد حجوزات مجدولة</p>
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+                    </thead>
+                    <tbody>
+                      {[...filteredAppointments].sort((a, b) => new Date(b.date) - new Date(a.date)).map((appointment, index) => {
+                        const timer = timers[appointment.id];
+                        const isTimerActive = timer?.active;
+                        const elapsed = timer?.elapsed || 0;
+                        const timerDisplay = isTimerActive ? 'جاري...' : (elapsed ? formatTime(elapsed) : '');
+                        const isCompleted = appointment.status === 'completed';
+                        return (
+                          <tr key={appointment.id}>
+                            <td className="fw-bold">{index + 1}</td>
+                            <td>
+                              <strong>{appointment.patientName}</strong>
+                            </td>
+                            <td>{appointment.phone || 'غير مسجل'}</td>
+                            <td>{appointment.doctor}</td>
+                            <td>
+                              {new Date(appointment.date).toLocaleDateString('ar-LY')}
+                            </td>
+                            <td>{appointment.time}</td>
+                            <td>
+                              {isCompleted ? (
+                                <span className="badge bg-success">مكتمل</span>
+                              ) : (
+                                <select
+                                  className={`form-select form-select-sm ${appointment.status === 'in-progress' ? 'bg-warning' : ''}`}
+                                  value={appointment.status}
+                                  onChange={(e) => {
+                                    const newStatus = e.target.value;
+                                    updateAppointmentStatus(appointment.id, newStatus);
+                                    if (newStatus === 'in-progress') {
+                                      startTimer(appointment.id);
+                                    } else if (newStatus === 'completed') {
+                                      stopTimer(appointment.id);
+                                    }
+                                  }}
+                                  style={{ width: '130px' }}
+                                >
+                                  <option value="scheduled">⏳ قيد الانتظار</option>
+                                  <option value="in-progress">🔧 قيد التنفيذ</option>
+                                  <option value="completed">✅ مكتمل</option>
+                                </select>
+                              )}
+                            </td>
+                            <td>
+                              {appointment.status === 'in-progress' && !isCompleted && (
+                                <>
+                                  {!isTimerActive ? (
+                                    <button
+                                      className="btn btn-sm btn-success"
+                                      onClick={() => startTimer(appointment.id)}
+                                    >
+                                      <i className="fas fa-play me-1"></i>
+                                      بدء
+                                    </button>
+                                  ) : (
+                                    <button
+                                      className="btn btn-sm btn-danger"
+                                      onClick={() => stopTimer(appointment.id)}
+                                    >
+                                      <i className="fas fa-stop me-1"></i>
+                                      إنهاء ({formatTime(elapsed)})
+                                    </button>
+                                  )}
+                                </>
+                              )}
+                              {appointment.status !== 'in-progress' && timerDisplay && !isCompleted && (
+                                <span className="badge bg-info">{timerDisplay}</span>
+                              )}
+                            </td>
+                            <td>
+                              <div className="btn-group btn-group-sm d-flex justify-content-center">
+                                <button
+                                  className="btn btn-warning"
+                                  onClick={() => editAppointment(appointment)}
+                                  title="تعديل الموعد"
+                                >
+                                  <i className="fas fa-edit"></i>
+                                </button>
+                                <button
+                                  className="btn btn-info"
+                                  onClick={() => printSingleAppointment(appointment)}
+                                  title="طباعة الموعد"
+                                >
+                                  <i className="fas fa-print"></i>
+                                </button>
+                                <button
+                                  className="btn btn-danger"
+                                  onClick={() => deleteAppointment(appointment.id)}
+                                  title="حذف الموعد"
+                                >
+                                  <i className="fas fa-trash"></i>
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      {filteredAppointments.length === 0 && (
+                        <tr>
+                          <td colSpan="9" className="text-center py-4">
+                            <i className="fas fa-calendar-times fa-2x text-muted mb-2"></i>
+                            <p className="text-muted">لا توجد حجوزات مجدولة</p>
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -4704,9 +4738,18 @@ const Sales = ({ user }) => {
                   )}
 
                   {!selectedDebtInvoice && (
-                    <div className="table-responsive" ref={debtTableRef}>
-                      <table className="table table-hover">
-                        <thead>
+                    <div className="table-scroll-container">
+                      <div 
+                        className={`table-responsive ${debtTableScroll.className}`} 
+                        ref={(el) => { debtTableRef.current = el; debtTableScroll.ref.current = el; }}
+                        onMouseDown={debtTableScroll.onMouseDown}
+                        onMouseLeave={debtTableScroll.onMouseLeave}
+                        onMouseUp={debtTableScroll.onMouseUp}
+                        onMouseMove={debtTableScroll.onMouseMove}
+                        style={{ ...debtTableScroll.style, maxHeight: '350px' }}
+                      >
+                        <table className="table table-hover">
+                          <thead>
                           <tr>
                             <th>#</th>
                             <th>اسم المريض</th>
@@ -4775,6 +4818,7 @@ const Sales = ({ user }) => {
                         </tbody>
                       </table>
                     </div>
+                  </div>
                   )}
                 </div>
               </div>
@@ -5356,6 +5400,36 @@ const Sales = ({ user }) => {
                     الطبيب المحدد: {selectedDoctorName}
                   </div>
                 )}
+                {selectedDoctor && (
+                  <div className="mt-2">
+                    <label className="form-label small fw-bold">
+                      <i className="fas fa-percentage me-1"></i>
+                      نسبة الطبيب من هذه الحالة (إجباري) *
+                    </label>
+                    <select
+                      className={`form-select form-select-sm ${!doctorCasePercentage ? 'border-danger' : 'border-success'}`}
+                      value={doctorCasePercentage}
+                      onChange={(e) => setDoctorCasePercentage(e.target.value)}
+                      required
+                    >
+                      <option value="">اختر النسبة</option>
+                      <option value="30">30%</option>
+                      <option value="35">35%</option>
+                      <option value="40">40%</option>
+                      <option value="45">45%</option>
+                      <option value="50">50%</option>
+                      <option value="60">60%</option>
+                      <option value="65">65%</option>
+                      <option value="70">70%</option>
+                    </select>
+                    {!doctorCasePercentage && (
+                      <div className="text-danger small mt-1">
+                        <i className="fas fa-exclamation-circle me-1"></i>
+                        يجب تحديد نسبة الطبيب
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="mb-3">
@@ -5407,7 +5481,7 @@ const Sales = ({ user }) => {
                         <div className="small">🎂 العمر: {patientInfo.age}</div>
                       )}
                       {patientInfo.gender && (
-                        <div className="small">👤 الجنس: {patientInfo.gender}</div>
+                        <div className="small">👤 الجنس: {patientInfo.gender === 'male' ? 'ذكر' : (patientInfo.gender === 'female' ? 'أنثى' : patientInfo.gender)}</div>
                       )}
                     </div>
                   </div>
@@ -5607,26 +5681,63 @@ const Sales = ({ user }) => {
                         </span>
                       </div>
 
+                      {/* حقل خصم الخدمات - يظهر فقط عند وجود خدمات في السلة */}
+                      {cart.some(item => item.type === 'service') && (
                       <div className="d-flex justify-content-between align-items-center mb-2">
-                        <span style={{ fontSize: '0.9rem', color: '#6c757d' }}>الخصم</span>
-                        <div className="d-flex align-items-center gap-2">
-                          <div className="input-group input-group-sm" style={{ width: '90px' }}>
-                            <input
-                              type="number"
-                              min="0"
-                              max={servicesTotal + materialsTotal}
-                              value={discount}
-                              onChange={(e) => {
-                                const value = e.target.value === '' ? '' : Math.max(0, parseFloat(e.target.value) || 0);
-                                const maxDiscount = servicesTotal + materialsTotal;
-                                setDiscount(value === '' ? '' : Math.min(value, maxDiscount).toString());
-                              }}
-                              className="form-control form-control-sm text-center"
-                              placeholder="0"
-                            />
-                            <span className="input-group-text" style={{ fontSize: '0.75rem' }}>{currency}</span>
-                          </div>
+                        <span style={{ fontSize: '0.9rem', color: '#6c757d' }}>خصم الخدمات</span>
+                        <div className="input-group input-group-sm" style={{ width: '100px' }}>
+                          <input
+                            type="number"
+                            min="0"
+                            max={servicesTotal}
+                            value={servicesDiscount}
+                            onChange={(e) => {
+                              const val = e.target.value === '' ? '' : Math.min(Math.max(0, parseFloat(e.target.value) || 0), servicesTotal).toString();
+                              setServicesDiscount(val);
+                            }}
+                            className="form-control form-control-sm text-center"
+                            placeholder="0"
+                          />
+                          <span className="input-group-text" style={{ fontSize: '0.75rem' }}>{currency}</span>
                         </div>
+                      </div>
+                      )}
+
+                      {/* حقل خصم المواد - يظهر فقط عند وجود مواد في السلة */}
+                      {cart.some(item => item.type === 'material') && (
+                      <div className="d-flex justify-content-between align-items-center mb-2">
+                        <span style={{ fontSize: '0.9rem', color: '#6c757d' }}>خصم المواد</span>
+                        <div className="input-group input-group-sm" style={{ width: '100px' }}>
+                          <input
+                            type="number"
+                            min="0"
+                            max={materialsTotal}
+                            value={materialsDiscount}
+                            onChange={(e) => {
+                              const val = e.target.value === '' ? '' : Math.min(Math.max(0, parseFloat(e.target.value) || 0), materialsTotal).toString();
+                              setMaterialsDiscount(val);
+                            }}
+                            className="form-control form-control-sm text-center"
+                            placeholder="0"
+                          />
+                          <span className="input-group-text" style={{ fontSize: '0.75rem' }}>{currency}</span>
+                        </div>
+                      </div>
+                      )}
+
+                      {/* إبقاء حقل الخصم العام مخفياً أو ثانوياً إذا لزم الأمر، هنا سأقوم بإخفائه طالما استبدلناه */}
+                      {/* {discount > 0 && (
+                        <div className="d-flex justify-content-between align-items-center mb-2">
+                          <span style={{ fontSize: '0.9rem', color: '#6c757d' }}>خصم إضافي</span>
+                          <span style={{ fontSize: '0.9rem', fontWeight: '600' }}>{parseFloat(discount).toFixed(2)} {currency}</span>
+                        </div>
+                      )} */}
+
+                      <div className="d-flex justify-content-between align-items-center mb-2 pt-2" style={{ borderTop: '1px dashed #ddd' }}>
+                        <span style={{ fontSize: '0.9rem', color: '#6c757d' }}>السعر بعد الخصم</span>
+                        <span style={{ fontSize: '1rem', fontWeight: 'bold', color: '#28a745' }}>
+                          {calculateTotal().toFixed(2)} {currency}
+                        </span>
                       </div>
 
                       <div className="d-flex justify-content-between align-items-center mt-3 pt-3" style={{
@@ -5979,18 +6090,19 @@ const Sales = ({ user }) => {
                       {servicesTotal > 0 && (
                         <div className="d-flex justify-content-between align-items-center mb-2">
                           <span style={{ fontSize: '0.9rem', color: '#6c757d' }}>
-                            المدفوع للخدمات (أقصى {servicesTotal.toFixed(2)} {currency})
+                            المدفوع للخدمات (أقصى {Math.max(0, servicesTotal - (parseFloat(servicesDiscount) || 0)).toFixed(2)} {currency})
                           </span>
                           <div className="d-flex align-items-center gap-2">
                             <div className="input-group input-group-sm" style={{ width: '150px' }}>
                               <input
                                 type="number"
                                 min="0"
-                                max={servicesTotal}
+                                max={Math.max(0, servicesTotal - (parseFloat(servicesDiscount) || 0))}
                                 value={paidServices}
                                 onChange={(e) => {
                                   const value = e.target.value === '' ? '' : Math.max(0, parseFloat(e.target.value) || 0);
-                                  setPaidServices(value === '' ? '' : Math.min(value, servicesTotal).toString());
+                                  const netServices = Math.max(0, servicesTotal - (parseFloat(servicesDiscount) || 0));
+                                  setPaidServices(value === '' ? '' : Math.min(value, netServices).toString());
                                 }}
                                 className="form-control form-control-sm text-center"
                                 placeholder="0"
@@ -6006,18 +6118,19 @@ const Sales = ({ user }) => {
                       {materialsTotal > 0 && (
                         <div className="d-flex justify-content-between align-items-center mb-2">
                           <span style={{ fontSize: '0.9rem', color: '#6c757d' }}>
-                            المدفوع للمواد (أقصى {materialsTotal.toFixed(2)} {currency})
+                            المدفوع للمواد (أقصى {Math.max(0, materialsTotal - (parseFloat(materialsDiscount) || 0)).toFixed(2)} {currency})
                           </span>
                           <div className="d-flex align-items-center gap-2">
                             <div className="input-group input-group-sm" style={{ width: '150px' }}>
                               <input
                                 type="number"
                                 min="0"
-                                max={materialsTotal}
+                                max={Math.max(0, materialsTotal - (parseFloat(materialsDiscount) || 0))}
                                 value={paidMaterials}
                                 onChange={(e) => {
                                   const value = e.target.value === '' ? '' : Math.max(0, parseFloat(e.target.value) || 0);
-                                  setPaidMaterials(value === '' ? '' : Math.min(value, materialsTotal).toString());
+                                  const netMaterials = Math.max(0, materialsTotal - (parseFloat(materialsDiscount) || 0));
+                                  setPaidMaterials(value === '' ? '' : Math.min(value, netMaterials).toString());
                                 }}
                                 className="form-control form-control-sm text-center"
                                 placeholder="0"
@@ -6168,8 +6281,8 @@ const Sales = ({ user }) => {
                     required
                   >
                     <option value="">اختر الجنس</option>
-                    <option value="ذكر">ذكر</option>
-                    <option value="أنثى">أنثى</option>
+                    <option value="male">ذكر</option>
+                    <option value="female">أنثى</option>
                   </select>
                 </div>
                 <div className="mb-3">
@@ -6325,8 +6438,8 @@ const Sales = ({ user }) => {
                       required
                     >
                       <option value="">اختر الجنس</option>
-                      <option value="ذكر">ذكر</option>
-                      <option value="أنثى">أنثى</option>
+                      <option value="male">ذكر</option>
+                      <option value="female">أنثى</option>
                     </select>
                   </div>
                 </div>
@@ -6386,7 +6499,7 @@ const Sales = ({ user }) => {
                     <div className="alert alert-info p-2 mt-2">
                       <strong>{patientInfo.name}</strong>
                       {patientInfo.phone && <div>📞 {patientInfo.phone}</div>}
-                      {patientInfo.gender && <div>👤 الجنس: {patientInfo.gender}</div>}
+                      {patientInfo.gender && <div>👤 الجنس: {patientInfo.gender === 'male' ? 'ذكر' : (patientInfo.gender === 'female' ? 'أنثى' : patientInfo.gender)}</div>}
                     </div>
                   )}
                 </div>

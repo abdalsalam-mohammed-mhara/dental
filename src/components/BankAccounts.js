@@ -14,6 +14,7 @@ import {
 } from '../utils/storage';
 import { useBranch } from '../context/BranchContext';
 import { useModal } from '../contexts/ModalContext';
+import { useDraggableScroll } from '../hooks/useDraggableScroll';
 
 const BankAccounts = () => {
   const { activeBranch } = useBranch();
@@ -37,11 +38,16 @@ const BankAccounts = () => {
   const [endDate, setEndDate] = useState('');
   const [paymentMethodFilter, setPaymentMethodFilter] = useState('all');
   const [insuranceSubMethodFilter, setInsuranceSubMethodFilter] = useState('all');
+  const [transactionTypeFilter, setTransactionTypeFilter] = useState('all');
   const [formData, setFormData] = useState({
     bankName: '',
     accountNumber: '',
     description: ''
   });
+
+  const accountsScroll = useDraggableScroll();
+  const transactionsScroll = useDraggableScroll();
+  const patientTransactionsScroll = useDraggableScroll();
 
   // أنواع الحسابات المصرفية
   const accountTypes = [
@@ -282,6 +288,15 @@ const BankAccounts = () => {
     setSelectedAccount(account);
     const transactions = getAllTransactionsForAccount(account.id);
     setSelectedAccountTransactions(transactions);
+    setTransactionTypeFilter('all');
+    setShowTransactionsModal(true);
+  };
+
+  const openOutgoingTransactionsModal = (account) => {
+    setSelectedAccount(account);
+    const transactions = getAllTransactionsForAccount(account.id);
+    setSelectedAccountTransactions(transactions);
+    setTransactionTypeFilter('outgoing');
     setShowTransactionsModal(true);
   };
 
@@ -341,24 +356,35 @@ const BankAccounts = () => {
         };
       });
 
-    // مدفوعات الموردين من المصروفات
-    const supplierPayments = expenses
+    // المدفوعات الصادرة (كافة المصروفات)
+    const outgoingExpenses = expenses
       .filter(exp => exp.bankAccountId === accountId)
       .map(exp => {
+        const isSalary = exp.category === 'salary';
         const supplier = suppliers.find(s => s.id === exp.supplierId) || {};
         const paymentDetails = exp.paymentDetails || {};
+        
+        let description = exp.description || exp.notes || '';
+        if (isSalary) {
+           description = `دفع راتب/مستحقات: ${exp.supplierName || exp.description || 'موظف'}`;
+        } else if (exp.supplierId) {
+           description = `دفعة للمورد: ${exp.supplierName || supplier.name || 'مورد'}`;
+        } else {
+           description = `مصروف (${exp.category || 'عام'}): ${description}`;
+        }
 
         return {
           id: exp.id,
           date: exp.date,
-          type: 'supplier_payment',
-          description: `دفعة للمورد: ${exp.supplierName || supplier.name || 'مورد'}`,
+          type: isSalary ? 'salary_payment' : (exp.supplierId ? 'supplier_payment' : 'expense_payment'),
+          description: description,
           amount: -Math.abs(exp.amount || 0),
           reference: `EXP-${exp.id}`,
           status: 'completed',
           paymentMethod: paymentDetails.paymentMethod || exp.paymentMethod || 'cash',
           supplierId: exp.supplierId,
-          supplierName: exp.supplierName || supplier.name || 'مورد',
+          supplierName: !isSalary && exp.supplierId ? (exp.supplierName || supplier.name || 'مورد') : undefined,
+          employeeName: isSalary ? (exp.description || exp.supplierName || 'موظف') : undefined,
           cardNumber: paymentDetails.cardNumber || exp.cardNumber || '',
           cardType: paymentDetails.cardType || exp.cardType || '',
           bankName: paymentDetails.bankName || exp.bankName || '',
@@ -369,28 +395,9 @@ const BankAccounts = () => {
         };
       });
 
-    // رواتب
-    const salaryPayments = expenses
-      .filter(exp => exp.category === 'salary' && exp.bankAccountId === accountId)
-      .map(exp => ({
-        id: exp.id,
-        date: exp.date,
-        type: 'salary_payment',
-        description: `دفع راتب: ${exp.description || exp.supplierName || 'موظف'}`,
-        amount: -Math.abs(exp.amount || 0),
-        reference: `SAL-${exp.id}`,
-        status: 'completed',
-        paymentMethod: exp.paymentMethod || 'bank_transfer',
-        employeeName: exp.description || exp.supplierName || 'موظف',
-        month: exp.month || '',
-        year: exp.year || '',
-        notes: exp.notes || ''
-      }));
-
     allTransactions.push(
       ...patientPayments,
-      ...supplierPayments,
-      ...salaryPayments
+      ...outgoingExpenses
     );
 
     // ترتيب من الأحدث إلى الأقدم
@@ -457,6 +464,14 @@ const BankAccounts = () => {
       .reduce((sum, t) => sum + t.amount, 0);
   };
 
+  // إجمالي الصادر
+  const getAccountTotalOutgoing = (accountId) => {
+    const transactions = getAllTransactionsForAccount(accountId);
+    return transactions
+      .filter(t => t.amount < 0)
+      .reduce((sum, t) => sum + Math.abs(t.amount), 0);
+  };
+
 
   // فلترة الحسابات البنكية
   const filteredAccounts = bankAccounts.filter(account => {
@@ -485,6 +500,13 @@ const BankAccounts = () => {
         matches = matches && transaction.paymentMethod === paymentMethodFilter;
       }
     }
+    
+    if (transactionTypeFilter === 'incoming') {
+      matches = matches && transaction.amount > 0;
+    } else if (transactionTypeFilter === 'outgoing') {
+      matches = matches && transaction.amount < 0;
+    }
+
     return matches;
   });
 
@@ -1228,8 +1250,17 @@ const BankAccounts = () => {
           </h5>
         </div>
         <div className="card-body p-0">
-          <div className="table-responsive">
-            <table className="table table-hover mb-0">
+          <div className="table-scroll-container">
+            <div 
+              className={`table-responsive ${accountsScroll.className}`}
+            ref={accountsScroll.ref}
+            onMouseDown={accountsScroll.onMouseDown}
+            onMouseLeave={accountsScroll.onMouseLeave}
+            onMouseUp={accountsScroll.onMouseUp}
+            onMouseMove={accountsScroll.onMouseMove}
+            style={accountsScroll.style}
+          >
+            <table className="table table-hover mb-0" style={{ minWidth: '800px' }}>
               <thead>
                 <tr>
                   <th>البنك</th>
@@ -1238,6 +1269,7 @@ const BankAccounts = () => {
                   <th>نوع الحساب</th>
                   <th>الرصيد الحالي</th>
                   <th>إجمالي الوارد</th>
+                  <th>إجمالي الصادر</th>
                   <th>الحالة</th>
                   <th className="text-center">الإجراءات</th>
                 </tr>
@@ -1296,6 +1328,12 @@ const BankAccounts = () => {
                         <span className="text-success">
                           <i className="fas fa-arrow-down me-1"></i>
                           {incoming.toFixed(2)}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="text-danger">
+                          <i className="fas fa-arrow-up me-1"></i>
+                          {getAccountTotalOutgoing(account.id).toFixed(2)}
                         </span>
                       </td>
                       <td>
@@ -1369,6 +1407,7 @@ const BankAccounts = () => {
             </table>
           </div>
         </div>
+      </div>
       </div>
     </>
   );
@@ -1563,6 +1602,7 @@ const BankAccounts = () => {
                 // حساب الإحصائيات من filteredTransactions
                 const count = filteredTransactions.length;
                 const totalIncoming = filteredTransactions.filter(t => t.amount > 0).reduce((sum, t) => sum + t.amount, 0);
+                const totalOutgoing = filteredTransactions.filter(t => t.amount < 0).reduce((sum, t) => sum + Math.abs(t.amount), 0);
                 // حساب الرصيد الحالي بعد الفلترة (البدء من رصيد الافتتاح ثم إضافة المعاملات المفلترة مرتبة)
                 const sorted = [...filteredTransactions].sort((a, b) => new Date(a.date) - new Date(b.date));
                 let balanceAfterFilter = selectedAccount.openingBalance || 0;
@@ -1582,39 +1622,47 @@ const BankAccounts = () => {
                 return (
                   <>
                     <div className="row mb-4">
-                      <div className="col-md-3">
-                        <div className="card text-center">
+                      <div className="col">
+                        <div className="card text-center h-100">
                           <div className="card-body">
-                            <h6 className="text-muted">عدد المعاملات</h6>
-                            <h3 className="text-primary">{count}</h3>
+                            <h6 className="text-muted" style={{ fontSize: '0.85rem' }}>عدد المعاملات</h6>
+                            <h4 className="text-primary">{count}</h4>
                           </div>
                         </div>
                       </div>
-                      <div className="col-md-3">
-                        <div className="card text-center">
+                      <div className="col">
+                        <div className="card text-center h-100">
                           <div className="card-body">
-                            <h6 className="text-muted">إجمالي الوارد</h6>
-                            <h3 className="text-success">{totalIncoming.toFixed(2)} {selectedAccount.currency || currencySymbol}</h3>
+                            <h6 className="text-muted" style={{ fontSize: '0.85rem' }}>إجمالي الوارد</h6>
+                            <h4 className="text-success">{totalIncoming.toFixed(2)} {selectedAccount.currency || currencySymbol}</h4>
                           </div>
                         </div>
                       </div>
-                      <div className="col-md-3">
-                        <div className="card text-center">
+                      <div className="col">
+                        <div className="card text-center h-100">
                           <div className="card-body">
-                            <h6 className="text-muted">الرصيد بعد الفلترة</h6>
-                            <h3 className={`${balanceAfterFilter >= 0 ? 'text-success' : 'text-danger'}`}>
+                            <h6 className="text-muted" style={{ fontSize: '0.85rem' }}>إجمالي الصادر</h6>
+                            <h4 className="text-danger">{totalOutgoing.toFixed(2)} {selectedAccount.currency || currencySymbol}</h4>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="col">
+                        <div className="card text-center h-100">
+                          <div className="card-body">
+                            <h6 className="text-muted" style={{ fontSize: '0.85rem' }}>الرصيد المفلتر</h6>
+                            <h4 className={`${balanceAfterFilter >= 0 ? 'text-success' : 'text-danger'}`}>
                               {balanceAfterFilter.toFixed(2)} {selectedAccount.currency || currencySymbol}
-                            </h3>
+                            </h4>
                           </div>
                         </div>
                       </div>
-                      <div className="col-md-3">
-                        <div className="card text-center">
+                      <div className="col">
+                        <div className="card text-center h-100">
                           <div className="card-body">
-                            <h6 className="text-muted">الرصيد الفعلي</h6>
-                            <h3 className={`${getAccountBalance(selectedAccount.id) >= 0 ? 'text-success' : 'text-danger'}`}>
+                            <h6 className="text-muted" style={{ fontSize: '0.85rem' }}>الرصيد الفعلي</h6>
+                            <h4 className={`${getAccountBalance(selectedAccount.id) >= 0 ? 'text-success' : 'text-danger'}`}>
                               {getAccountBalance(selectedAccount.id).toFixed(2)} {selectedAccount.currency || currencySymbol}
-                            </h3>
+                            </h4>
                           </div>
                         </div>
                       </div>
@@ -1682,6 +1730,18 @@ const BankAccounts = () => {
                   />
                 </div>
                 <div className="col-md-2">
+                  <label className="form-label">نوع المعاملة</label>
+                  <select
+                    className="form-select"
+                    value={transactionTypeFilter}
+                    onChange={(e) => setTransactionTypeFilter(e.target.value)}
+                  >
+                    <option value="all">الكل</option>
+                    <option value="incoming">الوارد فقط</option>
+                    <option value="outgoing">الصادر فقط</option>
+                  </select>
+                </div>
+                <div className="col-md-2">
                   <label className="form-label">طريقة الدفع</label>
                   <select
                     className="form-select"
@@ -1718,6 +1778,7 @@ const BankAccounts = () => {
                       setEndDate('');
                       setPaymentMethodFilter('all');
                       setInsuranceSubMethodFilter('all');
+                      setTransactionTypeFilter('all');
                     }}
                   >
                     <i className="fas fa-times me-1"></i>
@@ -1727,8 +1788,16 @@ const BankAccounts = () => {
               </div>
 
               {/* جدول المعاملات مع زر طباعة لكل دفعة مريض */}
-              <div className="table-responsive">
-                <table className="table table-hover">
+              <div 
+                className={`table-responsive ${transactionsScroll.className}`}
+                ref={transactionsScroll.ref}
+                onMouseDown={transactionsScroll.onMouseDown}
+                onMouseLeave={transactionsScroll.onMouseLeave}
+                onMouseUp={transactionsScroll.onMouseUp}
+                onMouseMove={transactionsScroll.onMouseMove}
+                style={transactionsScroll.style}
+              >
+                <table className="table table-hover" style={{ minWidth: '900px' }}>
                   <thead>
                     <tr>
                       <th>التاريخ</th>
@@ -1992,8 +2061,16 @@ const BankAccounts = () => {
                       </button>
                     </div>
                     <div className="card-body">
-                      <div className="table-responsive">
-                        <table className="table table-sm">
+                      <div 
+                        className={`table-responsive ${patientTransactionsScroll.className}`}
+                        ref={patientTransactionsScroll.ref}
+                        onMouseDown={patientTransactionsScroll.onMouseDown}
+                        onMouseLeave={patientTransactionsScroll.onMouseLeave}
+                        onMouseUp={patientTransactionsScroll.onMouseUp}
+                        onMouseMove={patientTransactionsScroll.onMouseMove}
+                        style={patientTransactionsScroll.style}
+                      >
+                        <table className="table table-sm" style={{ minWidth: '700px' }}>
                           <thead>
                             <tr>
                               <th>التاريخ</th>

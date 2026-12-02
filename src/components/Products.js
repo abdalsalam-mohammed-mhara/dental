@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { getProducts, getCategories, addProduct, updateProduct, deleteProduct as deleteProductAPI, addCategory, updateCategory, deleteCategory as deleteCategoryAPI, getSettings, getStockMovements, addStockMovement, deleteExpiredProducts } from '../utils/storage';
 import { useBranch } from '../context/BranchContext';
 import { useModal } from '../contexts/ModalContext';
+import { useDraggableScroll } from '../hooks/useDraggableScroll';
 
 const Treatments = () => {
   const { activeBranch } = useBranch();
@@ -21,6 +22,9 @@ const Treatments = () => {
   const [treatmentCategorySearch, setTreatmentCategorySearch] = useState('');
   const [filteredCategoriesForModal, setFilteredCategoriesForModal] = useState([]);
   const [stockFilter, setStockFilter] = useState('all'); // 'all', 'low', 'expired', 'expiring_soon'
+
+  const tableScroll = useDraggableScroll();
+  const stockModalScroll = useDraggableScroll();
 
   // الحقول الجديدة
   const [showStockMovementModal, setShowStockMovementModal] = useState(false);
@@ -1584,15 +1588,16 @@ const Treatments = () => {
         <div className="card-body p-3">
           <div className="row g-2 align-items-center">
             <div className="col-12 col-md-4">
-              <div className="search-box">
-                <i className="fas fa-search search-icon"></i>
+              <div className="position-relative">
                 <input
                   type="text"
                   placeholder="ابحث..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="form-control form-control-sm ps-5"
+                  className="form-control form-control-sm"
+                  style={{ paddingRight: '2rem' }}
                 />
+                <i className="fas fa-search" style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', color: '#adb5bd', pointerEvents: 'none' }}></i>
               </div>
             </div>
             <div className="col-6 col-md-3">
@@ -1763,9 +1768,17 @@ const Treatments = () => {
         </div>
         <div className="card-body p-0">
           <div className="table-scroll-container">
-            <div className="table-responsive" ref={tableRef}>
+            <div 
+              className={`table-responsive ${tableScroll.className}`} 
+              ref={tableScroll.ref}
+              onMouseDown={tableScroll.onMouseDown}
+              onMouseLeave={tableScroll.onMouseLeave}
+              onMouseUp={tableScroll.onMouseUp}
+              onMouseMove={tableScroll.onMouseMove}
+              style={{ ...tableScroll.style, maxHeight: '450px', overflowY: 'auto' }}
+            >
               <table className="table table-hover mb-0">
-                <thead>
+                <thead style={{ position: 'sticky', top: 0, zIndex: 1, backgroundColor: '#f8f9fa' }}>
                   <tr>
                     <th width="50" className="text-center">
                       <input
@@ -2560,9 +2573,17 @@ const Treatments = () => {
               </div>
 
               {/* جدول حركة المخزون */}
-              <div className="table-responsive">
+              <div 
+                className={`table-responsive ${stockModalScroll.className}`}
+                ref={stockModalScroll.ref}
+                onMouseDown={stockModalScroll.onMouseDown}
+                onMouseLeave={stockModalScroll.onMouseLeave}
+                onMouseUp={stockModalScroll.onMouseUp}
+                onMouseMove={stockModalScroll.onMouseMove}
+                style={{ ...stockModalScroll.style, maxHeight: '450px', overflowY: 'auto' }}
+              >
                 <table className="table table-hover">
-                  <thead>
+                  <thead style={{ position: 'sticky', top: 0, zIndex: 1, backgroundColor: '#f8f9fa' }}>
                     <tr>
                       <th>#</th>
                       <th>التاريخ</th>

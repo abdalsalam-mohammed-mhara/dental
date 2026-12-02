@@ -390,24 +390,26 @@ export const firebaseService = {
     /**
      * Update organization subscription (e.g., extend by 30 days)
      */
-    extendSubscription: async (orgId, days = 30) => {
+    extendSubscription: async (orgId, daysOrEndDate = 30) => {
         try {
             const orgRef = doc(db, 'organizations', orgId);
             const orgSnap = await getDoc(orgRef);
 
             if (!orgSnap.exists()) return { success: false, error: 'Organization not found' };
 
-            const currentData = orgSnap.data();
-            let startDate = new Date();
-
-            // If still active, extend from current expiry. If expired, start from today.
-            const currentExpiry = currentData.nextPaymentDate?.toDate();
-            if (currentExpiry && currentExpiry > new Date()) {
-                startDate = currentExpiry;
+            let newExpiry;
+            if (typeof daysOrEndDate === 'number') {
+                const currentData = orgSnap.data();
+                let startDate = new Date();
+                const currentExpiry = currentData.nextPaymentDate?.toDate();
+                if (currentExpiry && currentExpiry > new Date()) {
+                    startDate = currentExpiry;
+                }
+                newExpiry = new Date(startDate);
+                newExpiry.setDate(newExpiry.getDate() + daysOrEndDate);
+            } else {
+                newExpiry = new Date(daysOrEndDate);
             }
-
-            const newExpiry = new Date(startDate);
-            newExpiry.setDate(newExpiry.getDate() + days);
 
             await updateDoc(orgRef, {
                 nextPaymentDate: Timestamp.fromDate(newExpiry),
@@ -481,24 +483,26 @@ export const firebaseService = {
     /**
      * Extend branch subscription (e.g., extend by 30 days)
      */
-    extendBranchSubscription: async (orgId, branchId, days = 30) => {
+    extendBranchSubscription: async (orgId, branchId, daysOrEndDate = 30) => {
         try {
             const branchRef = doc(db, 'organizations', orgId, 'branches', branchId);
             const branchSnap = await getDoc(branchRef);
 
             if (!branchSnap.exists()) return { success: false, error: 'Branch not found' };
 
-            const currentData = branchSnap.data();
-            let startDate = new Date();
-
-            // If still active, extend from current expiry. If expired, start from today.
-            const currentExpiry = currentData.nextPaymentDate?.toDate();
-            if (currentExpiry && currentExpiry > new Date()) {
-                startDate = currentExpiry;
+            let newExpiry;
+            if (typeof daysOrEndDate === 'number') {
+                const currentData = branchSnap.data();
+                let startDate = new Date();
+                const currentExpiry = currentData.nextPaymentDate?.toDate();
+                if (currentExpiry && currentExpiry > new Date()) {
+                    startDate = currentExpiry;
+                }
+                newExpiry = new Date(startDate);
+                newExpiry.setDate(newExpiry.getDate() + daysOrEndDate);
+            } else {
+                newExpiry = new Date(daysOrEndDate);
             }
-
-            const newExpiry = new Date(startDate);
-            newExpiry.setDate(newExpiry.getDate() + days);
 
             await updateDoc(branchRef, {
                 nextPaymentDate: Timestamp.fromDate(newExpiry),

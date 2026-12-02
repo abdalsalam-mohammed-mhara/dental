@@ -64,18 +64,18 @@ const InsuranceCompanies = () => {
   // طرق الدفع الفرعية للتأمين
   const insuranceSubMethods = [
     { value: 'all', label: 'جميع طرق الدفع' },
-    { value: 'cash', label: 'نقدي', icon: '💵' },
-    { value: 'transfer', label: 'حوالة', icon: '📤' },
-    { value: 'check', label: 'شيك', icon: '📜' },
-    { value: 'card', label: 'بطاقة', icon: '💳' }
+    { value: 'cash', label: 'نقدي', icon: <i className="fas fa-money-bill-wave me-1"></i> },
+    { value: 'transfer', label: 'حوالة', icon: <i className="fas fa-exchange-alt me-1"></i> },
+    { value: 'check', label: 'شيك', icon: <i className="fas fa-money-check-alt me-1"></i> },
+    { value: 'card', label: 'بطاقة', icon: <i className="fas fa-credit-card me-1"></i> }
   ];
 
   // أيقونات البطاقات الإحصائية
   const statIcons = {
-    totalCompanies: '🏢',
-    totalClaims: '📋',
-    totalAmount: '💰',
-    averageClaim: '📊'
+    totalCompanies: <i className="fas fa-building ms-1"></i>,
+    totalClaims: <i className="fas fa-clipboard-list ms-1"></i>,
+    totalAmount: <i className="fas fa-hand-holding-usd ms-1"></i>,
+    averageClaim: <i className="fas fa-chart-line ms-1"></i>
   };
 
   // ========== دوال تحميل البيانات ==========
@@ -427,7 +427,7 @@ const InsuranceCompanies = () => {
 
   const getInsuranceSubMethodIcon = useCallback((subMethod) => {
     const found = insuranceSubMethods.find(m => m.value === subMethod);
-    return found ? found.icon : '💳';
+    return found ? found.icon : <i className="fas fa-credit-card me-1"></i>;
   }, []);
 
   // دالة لطباعة فاتورة واحدة (الصف المحدد)
@@ -1099,13 +1099,13 @@ const InsuranceCompanies = () => {
       <div className="page-header">
         <div>
           <h1>
-            <span className="me-2">🏢</span>
+            <i className="fas fa-building me-2"></i>
             إدارة شركات التأمين
           </h1>
           <p>إدارة شركات التأمين ومتابعة مطالبات المرضى وتفاصيل الدفع</p>
         </div>
         <button className="btn btn-primary" onClick={() => setShowAddModal(true)}>
-          <span className="me-2">➕</span>
+          <i className="fas fa-plus me-2"></i>
           إضافة شركة تأمين
         </button>
       </div>
@@ -1201,7 +1201,7 @@ const InsuranceCompanies = () => {
                 className="btn btn-outline-secondary w-100"
                 onClick={() => setSearchTerm('')}
               >
-                <span className="me-2">❌</span>
+                <i className="fas fa-times me-2"></i>
                 مسح البحث
               </button>
             </div>
@@ -1213,7 +1213,7 @@ const InsuranceCompanies = () => {
       <div className="card">
         <div className="card-header">
           <h5 className="mb-0">
-            <span className="me-2">🏢</span>
+            <i className="fas fa-building me-2"></i>
             قائمة شركات التأمين ({filteredCompanies.length})
           </h5>
         </div>
@@ -1263,21 +1263,21 @@ const InsuranceCompanies = () => {
                             onClick={() => openTransactionsModal(company)}
                             title="عرض المعاملات"
                           >
-                            <span className="me-1">📋</span>
+                            <i className="fas fa-clipboard-list me-1"></i>
                           </button>
                           <button
                             className="btn btn-outline-warning"
                             onClick={() => openEditModal(company)}
                             title="تعديل"
                           >
-                            <span className="me-1">✏️</span>
+                            <i className="fas fa-edit me-1"></i>
                           </button>
                           <button
                             className="btn btn-outline-danger"
                             onClick={() => handleDeleteCompany(company.id)}
                             title="حذف"
                           >
-                            <span className="me-1">🗑️</span>
+                            <i className="fas fa-trash me-1"></i>
                           </button>
                         </div>
                       </td>
@@ -1288,7 +1288,7 @@ const InsuranceCompanies = () => {
                   <tr>
                     <td colSpan="9" className="text-center py-5">
                       <div className="empty-state">
-                        <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>🏢</div>
+                        <div style={{ fontSize: '3rem', marginBottom: '1rem' }}><i className="fas fa-building text-muted"></i></div>
                         <h5 className="text-muted">لا توجد شركات تأمين</h5>
                         <p className="text-muted mb-3">
                           {searchTerm
@@ -1301,7 +1301,7 @@ const InsuranceCompanies = () => {
                             className="btn btn-primary"
                             onClick={() => setShowAddModal(true)}
                           >
-                            <span className="me-2">➕</span>
+                            <i className="fas fa-plus me-2"></i>
                             إضافة أول شركة
                           </button>
                         )}
@@ -1323,7 +1323,7 @@ const InsuranceCompanies = () => {
           <div className="modal-content" style={{ maxWidth: '600px' }}>
             <div className="modal-header bg-primary text-white">
               <h5 className="modal-title">
-                <span className="me-2">🏢</span>
+                <i className="fas fa-building me-2"></i>
                 إضافة شركة تأمين جديدة
               </h5>
               <button
@@ -1556,7 +1556,7 @@ const InsuranceCompanies = () => {
                 className="btn btn-primary"
                 onClick={handleEditCompany}
               >
-                <span className="me-2">💾</span>
+                <i className="fas fa-save me-2"></i>
                 حفظ التعديلات
               </button>
             </div>
@@ -1570,7 +1570,7 @@ const InsuranceCompanies = () => {
           <div className="modal-content" style={{ maxWidth: '1400px', maxHeight: '90vh' }}>
             <div className="modal-header bg-info text-white">
               <h5 className="modal-title">
-                <span className="me-2">📋</span>
+                <i className="fas fa-clipboard-list me-2"></i>
                 معاملات شركة {selectedCompany.companyName}
               </h5>
               <button
@@ -1677,7 +1677,7 @@ const InsuranceCompanies = () => {
                     }}
                     title="مسح جميع الفلاتر"
                   >
-                    <span className="me-1">❌</span>
+                    <i className="fas fa-times me-1"></i>
                     مسح الفلاتر
                   </button>
                 </div>
@@ -1689,7 +1689,7 @@ const InsuranceCompanies = () => {
                   className="btn btn-primary btn-sm"
                   onClick={() => printCompanyReport(selectedCompany, filteredTransactions)}
                 >
-                  <span className="me-1">🖨️</span>
+                  <i className="fas fa-print me-1"></i>
                   طباعة تقرير الشركة (مع الفلاتر)
                 </button>
               </div>
@@ -1803,7 +1803,7 @@ const InsuranceCompanies = () => {
           <div className="modal-content" style={{ maxWidth: '800px' }}>
             <div className="modal-header bg-purple text-white">
               <h5 className="modal-title">
-                <span className="me-2">👤</span>
+                <i className="fas fa-user me-2"></i>
                 تفاصيل المريض - {selectedPatient.patientName}
               </h5>
               <button
@@ -1857,7 +1857,7 @@ const InsuranceCompanies = () => {
                       onClick={() => printPatientStatement(selectedPatient, selectedPatient.accountName)}
                       title="طباعة كشف المريض الكامل"
                     >
-                      <span className="me-1">🖨️</span>
+                      <i className="fas fa-print me-1"></i>
                       كشف
                     </button>
                     {/* زر طباعة الفاتورة الحالية فقط (إذا وجدت) */}
@@ -1867,7 +1867,7 @@ const InsuranceCompanies = () => {
                         onClick={() => printSingleTransaction(selectedTransaction)}
                         title="طباعة هذه الفاتورة فقط"
                       >
-                        <span className="me-1">🖨️</span>
+                        <i className="fas fa-print me-1"></i>
                         فاتورة
                       </button>
                     )}

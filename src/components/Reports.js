@@ -1,5 +1,5 @@
 // components/Reports.js
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   getInvoices,
   getProducts,
@@ -12,11 +12,14 @@ import {
   getAssets,
   getUsers,
   getAssetCategories,
-  getMaintenanceLogs
+  getMaintenanceLogs,
+  addExpense,
+  updateInvoice
 } from '../utils/storage';
 import { useBranch } from '../context/BranchContext';
 import { useModal } from '../contexts/ModalContext';
 import { getInvoiceRevenue, getInvoiceProfit } from '../utils/invoiceTotals';
+import { useDraggableScroll } from '../hooks/useDraggableScroll';
 import '../styles/invoice-modal.css';
 
 const Reports = () => {
@@ -134,6 +137,115 @@ const Reports = () => {
   const [doctorSearchTerm, setDoctorSearchTerm] = useState('');
   const [expandedPatient, setExpandedPatient] = useState(null);
   const [doctorPercentageOn, setDoctorPercentageOn] = useState('services'); // افتراضي: الخدمات فقط
+
+  const [showDoctorPaymentsModal, setShowDoctorPaymentsModal] = useState(false);
+  const [selectedDoctorForPayments, setSelectedDoctorForPayments] = useState(null);
+  const doctorPaymentsTableScroll = useDraggableScroll();
+  
+  const [showPayDoctorForm, setShowPayDoctorForm] = useState(false);
+  const [payDoctorData, setPayDoctorData] = useState({
+    amount: '',
+    paymentMethod: 'cash',
+    bankAccountId: '',
+    notes: '',
+    date: new Date().toISOString().split('T')[0]
+  });
+  const [printOptionsDoctor, setPrintOptionsDoctor] = useState(null);
+
+  // ========== حالات العرض الجديدة لتقارير الأطباء ==========
+  const [doctorReportView, setDoctorReportView] = useState('main'); // 'main', 'profile', 'month'
+  const [selectedDoctorProfile, setSelectedDoctorProfile] = useState(null);
+  const [selectedMonthDetails, setSelectedMonthDetails] = useState(null);
+  const [doctorProfileSearchMonth, setDoctorProfileSearchMonth] = useState('');
+  const [monthDetailsSearchTerm, setMonthDetailsSearchTerm] = useState('');
+  const [payMonthModalData, setPayMonthModalData] = useState(null); // { monthData, doctor }
+  const doctorReportRef = useRef(null);
+
+  // ========== حالات النسبة المخصصة ==========
+  const [showCustomPercentageModal, setShowCustomPercentageModal] = useState(false);
+  const [customPercentageValue, setCustomPercentageValue] = useState('');
+
+  const scrollToDoctorReport = () => {
+    setTimeout(() => {
+      if (doctorReportRef.current) {
+        const y = doctorReportRef.current.getBoundingClientRect().top + window.pageYOffset - 80;
+        window.scrollTo({ top: y, behavior: 'smooth' });
+      }
+    }, 50);
+  };
+
+  const handlePayDoctorSubmit = async (e) => {
+    e.preventDefault();
+    if (!payDoctorData.amount || payDoctorData.amount <= 0) {
+      showError('الرجاء إدخال مبلغ صحيح');
+      return;
+    }
+    try {
+      const expense = {
+        amount: parseFloat(payDoctorData.amount),
+        date: payDoctorData.date,
+        category: 'salary',
+        supplierId: selectedDoctorForPayments.id,
+        supplierName: selectedDoctorForPayments.name,
+        paymentMethod: payDoctorData.paymentMethod,
+        bankAccountId: payDoctorData.bankAccountId,
+        notes: `تسديد مستحقات طبيب: ${payDoctorData.notes}`,
+        branchId: activeBranch?.id,
+        createdAt: new Date().toISOString()
+      };
+      const updatedDoctor = { ...selectedDoctorForPayments };
+      updatedDoctor.totalPaidToDoctor = (updatedDoctor.totalPaidToDoctor || 0) + parseFloat(payDoctorData.amount);
+
+      await addExpense(expense);
+      showSuccess('تم تسجيل تسديد المستحقات بنجاح في المصروفات');
+      
+      setShowPayDoctorForm(false);
+      setPrintOptionsDoctor(updatedDoctor);
+      setPayDoctorData({ amount: '', paymentMethod: 'cash', bankAccountId: '', notes: '', date: new Date().toISOString().split('T')[0] });
+      // Reload expenses and reports
+      loadExpenses();
+      generateReports();
+    } catch (error) {
+      console.error(error);
+      showError('حدث خطأ أثناء تسجيل التسديد');
+    }
+  };
+
+  // ========== تطبيق النسبة المخصصة على الحالات التي لم تُحدد نسبتها من المبيعات ==========
+  const handleApplyCustomPercentage = async () => {
+    const percentage = parseFloat(customPercentageValue);
+    if (isNaN(percentage) || percentage < 0 || percentage > 100) {
+      showError('الرجاء إدخال نسبة صحيحة بين 0 و 100');
+      return;
+    }
+
+    try {
+      const doctor = selectedDoctorProfile;
+      if (!doctor) return;
+
+      const invoicesToUpdate = (doctor.invoices || []).filter(
+        inv => (!inv.doctorCasePercentage || inv.doctorCasePercentage === 0) && inv.id
+      );
+
+      if (invoicesToUpdate.length === 0) {
+        showError('لا توجد حالات بدون نسبة محددة لتحديثها');
+        return;
+      }
+
+      for (const inv of invoicesToUpdate) {
+        await updateInvoice(inv.id, { doctorCasePercentage: percentage });
+      }
+
+      showSuccess(`تم تحديث النسبة إلى ${percentage}% لـ ${invoicesToUpdate.length} حالة بنجاح`);
+      setShowCustomPercentageModal(false);
+      setCustomPercentageValue('');
+      // إعادة تحميل التقارير
+      generateReports();
+    } catch (error) {
+      console.error('Error applying custom percentage:', error);
+      showError('حدث خطأ أثناء تحديث النسبة');
+    }
+  };
 
   // ========== تحميل العملة والإعدادات ==========
   const loadCurrency = useCallback(async () => {
@@ -534,7 +646,7 @@ const Reports = () => {
       });
 
       // توليد تقارير الأطباء مع تفاصيل التحويلات بين الأطباء
-      generateDoctorReports(nonDebtInvoices, debtInvoices, doctorsData, productsData, customersData);
+      generateDoctorReports(nonDebtInvoices, debtInvoices, doctorsData, productsData, customersData, filteredExpenses);
 
     } catch (error) {
       console.error('Error generating reports:', error);
@@ -545,7 +657,7 @@ const Reports = () => {
   }, [dateFrom, dateTo, activeBranch, showError]);
 
   // ========== توليد تقارير الأطباء مع تفاصيل التحويلات ==========
-  const generateDoctorReports = (nonDebtInvoices, debtInvoices, doctorsData, productsData, customersData) => {
+  const generateDoctorReports = (nonDebtInvoices, debtInvoices, doctorsData, productsData, customersData, expensesData) => {
     const doctorMap = new Map();
     const doctorNameMap = new Map(); // للوصول السريع لاسم الطبيب
 
@@ -562,10 +674,11 @@ const Reports = () => {
           paidMaterials: 0,
           totalPaid: 0,
           // تحويلات صادرة (من هذا الطبيب إلى آخرين)
-          transferredOut: [], // قائمة { toDoctorId, toDoctorName, amount, patientName, date, invoiceNumber, paymentMethod, paymentDetails }
-          // تحويلات واردة (إلى هذا الطبيب من آخرين)
-          transferredIn: [], // قائمة { fromDoctorId, fromDoctorName, amount, patientName, date, invoiceNumber, paymentMethod, paymentDetails }
-          invoices: []
+          transferredOut: [],
+          transferredIn: [],
+          invoices: [],
+          perCaseShares: [], // لتسجيل كل حالة ونسبتها
+          totalPaidToDoctor: 0 // إجمالي ما تم تسديده للطبيب
         });
       }
     });
@@ -578,16 +691,32 @@ const Reports = () => {
       const docData = doctorMap.get(doctorId);
 
       // حساب إيرادات الخدمات والمواد من العناصر
-      let servicesRevenue = 0;
-      let materialsRevenue = 0;
+      let rawServicesRevenue = 0;
+      let rawMaterialsRevenue = 0;
       invoice.items?.forEach(item => {
         const itemTotal = (item.price || 0) * (item.quantity || 1);
         if (item.type === 'service' || item.category?.includes('علاج')) {
-          servicesRevenue += itemTotal;
+          rawServicesRevenue += itemTotal;
         } else if (item.type === 'material' || item.category?.includes('مادة')) {
-          materialsRevenue += itemTotal;
+          rawMaterialsRevenue += itemTotal;
         }
       });
+
+      const rawTotal = rawServicesRevenue + rawMaterialsRevenue;
+      let servicesRevenue = rawServicesRevenue;
+      let materialsRevenue = rawMaterialsRevenue;
+
+      if (invoice.servicesDiscount !== undefined || invoice.materialsDiscount !== undefined) {
+        servicesRevenue = Math.max(0, rawServicesRevenue - (invoice.servicesDiscount || 0));
+        materialsRevenue = Math.max(0, rawMaterialsRevenue - (invoice.materialsDiscount || 0));
+      } else if (invoice.discount > 0 && rawTotal > 0) {
+        const servicesRatio = rawServicesRevenue / rawTotal;
+        servicesRevenue = Math.max(0, rawServicesRevenue - (invoice.discount * servicesRatio));
+        materialsRevenue = Math.max(0, rawMaterialsRevenue - (invoice.discount * (1 - servicesRatio)));
+      } else if (invoice.discount > 0 && rawTotal === 0) {
+        servicesRevenue = 0;
+        materialsRevenue = 0;
+      }
 
       const originalPaidServices = invoice.paidServices || 0;
       const originalPaidMaterials = invoice.paidMaterials || 0;
@@ -615,6 +744,7 @@ const Reports = () => {
         materialsRevenue,
         paymentMethod: invoice.paymentMethod,
         paymentDetails: invoice.paymentDetails || {},
+        doctorCasePercentage: invoice.doctorCasePercentage || invoice.paymentDetails?.coveragePercentage || 0,
         isOriginal: true
       });
     });
@@ -653,7 +783,8 @@ const Reports = () => {
         invoiceNumber: invoice.invoiceNumber,
         originalInvoiceNumber: originalInvoice.invoiceNumber,
         paymentMethod,
-        paymentDetails
+        paymentDetails,
+        doctorCasePercentage: invoice.doctorCasePercentage || originalInvoice.doctorCasePercentage || invoice.paymentDetails?.coveragePercentage || 0
       });
 
       // إضافة إلى الطبيب المحول منه (القديم) كتحويل صادر
@@ -671,10 +802,20 @@ const Reports = () => {
           invoiceNumber: invoice.invoiceNumber,
           originalInvoiceNumber: originalInvoice.invoiceNumber,
           paymentMethod,
-          paymentDetails
+          paymentDetails,
+          doctorCasePercentage: invoice.doctorCasePercentage || originalInvoice.doctorCasePercentage || invoice.paymentDetails?.coveragePercentage || 0
         });
       }
     });
+
+    // إضافة مدفوعات الطبيب (المصروفات من نوع salary)
+    if (expensesData) {
+      expensesData.forEach(exp => {
+        if (exp.category === 'salary' && exp.supplierId && doctorMap.has(exp.supplierId)) {
+          doctorMap.get(exp.supplierId).totalPaidToDoctor += (exp.amount || 0);
+        }
+      });
+    }
 
     // حساب الباقي للخدمات والمواد لكل طبيب مع مراعاة التحويلات
     for (let doc of doctorMap.values()) {
@@ -1057,6 +1198,104 @@ const Reports = () => {
     }
   };
 
+  // ========== طباعة واصل مختصر للطبيب ==========
+  const printShortDoctorReport = (doctor, percentage, settingsData) => {
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) {
+      showError('تم منع نافذة الطباعة');
+      return;
+    }
+
+    const clinicName = settingsData?.clinicName || 'عيادة الأسنان';
+    const currencySymbol = currency;
+    const fromDateFormatted = dateFrom ? new Date(dateFrom).toLocaleDateString('ar-LY') : 'البداية';
+    const toDateFormatted = dateTo ? new Date(dateTo).toLocaleDateString('ar-LY') : 'النهاية';
+
+    const allItems = [
+      ...(doctor.invoices || []),
+      ...(doctor.transferredIn || [])
+    ];
+    
+    let totalComputedShare = 0;
+    
+    allItems.forEach(item => {
+      const casePercent = item.doctorCasePercentage || 0;
+      const paidServices = item.paidServices || 0;
+      const paidMaterials = item.paidMaterials || 0;
+      let itemShare = 0;
+      const serviceShare = paidServices * (casePercent / 100);
+      const materialShare = paidMaterials * (casePercent / 100);
+      if (doctorPercentageOn === 'both') {
+        itemShare = serviceShare + materialShare;
+      } else if (doctorPercentageOn === 'services') {
+        itemShare = serviceShare;
+      } else if (doctorPercentageOn === 'materials') {
+        itemShare = materialShare;
+      }
+      totalComputedShare += itemShare;
+    });
+
+    const totalPaidToClinic = doctor.totalPaid + (doctor.transferredInAmount || 0);
+
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html dir="rtl" lang="ar">
+      <head>
+        <meta charset="UTF-8">
+        <title>واصل مختصر - ${doctor.name}</title>
+        <style>
+          body { font-family: Arial; padding: 20px; }
+          table { width: 100%; border-collapse: collapse; margin: 20px 0; }
+          th, td { border: 1px solid #ddd; padding: 12px; text-align: right; }
+          th { background: #f4f4f4; width: 50%; }
+          .header { text-align: center; margin-bottom: 30px; border-bottom: 2px solid #333; padding-bottom: 10px; }
+          .signature-box { margin-top: 50px; text-align: left; padding-left: 50px; }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <h2>${clinicName}</h2>
+          <h3>إيصال استلام مستحقات طبيب</h3>
+          <p>الطبيب: <strong>${doctor.name}</strong></p>
+          <p>الفترة: من ${fromDateFormatted} إلى ${toDateFormatted}</p>
+        </div>
+
+        <table>
+          <tr>
+            <th>إجمالي المدفوع للعيادة (الحالات)</th>
+            <td>${totalPaidToClinic.toFixed(2)} ${currencySymbol}</td>
+          </tr>
+          <tr>
+            <th>إجمالي المستحق للطبيب</th>
+            <td>${totalComputedShare.toFixed(2)} ${currencySymbol}</td>
+          </tr>
+          <tr>
+            <th>إجمالي المسدد للطبيب مسبقاً / الآن</th>
+            <td>${(doctor.totalPaidToDoctor || 0).toFixed(2)} ${currencySymbol}</td>
+          </tr>
+          <tr>
+            <th>الباقي للطبيب</th>
+            <td>${Math.max(0, totalComputedShare - (doctor.totalPaidToDoctor || 0)).toFixed(2)} ${currencySymbol}</td>
+          </tr>
+        </table>
+
+        <div class="signature-box">
+          <p>توقيع الطبيب: _______________________</p>
+          <p>التاريخ: ${new Date().toLocaleDateString('ar-LY')}</p>
+        </div>
+        ${doctorPercentageOn !== 'both' ? `
+        <div style="margin-top: 30px; padding: 15px; border: 2px solid #e67e22; border-radius: 8px; background: #fff8f0;">
+          <p style="margin: 0; font-weight: bold; color: #e67e22;">⚠️ تنبيه: يتم احتساب النسبة بشكل مخصص</p>
+          <p style="margin: 5px 0 0 0; color: #555;">يتم حالياً احتساب النسبة على ${doctorPercentageOn === 'materials' ? 'المواد فقط وتم استبعاد قيمة العلاج' : 'العلاج فقط وتم استبعاد قيمة المواد'} من المستحقات المالية للطبيب في هذا التقرير.</p>
+        </div>
+        ` : ''}
+      </body>
+      </html>
+    `);
+    printWindow.document.close();
+    printWindow.print();
+  };
+
   // ========== طباعة تقرير طبيب (معدلة لعرض الخدمات والمواد والتحويلات) ==========
   const printDoctorReport = (doctor, percentage, settingsData) => {
     const printWindow = window.open('', '_blank');
@@ -1070,22 +1309,25 @@ const Reports = () => {
     const fromDateFormatted = dateFrom ? new Date(dateFrom).toLocaleDateString('ar-LY') : 'البداية';
     const toDateFormatted = dateTo ? new Date(dateTo).toLocaleDateString('ar-LY') : 'النهاية';
 
-    // حساب النسب حسب الاختيار (مع احتساب التحويلات الواردة كجزء من المدفوع للطبيب المستقبل)
+    // حساب النسب حسب نسبة كل حالة (من المدفوع للخدمات والمواد)
     let doctorShare = 0;
     let shareBreakdown = '';
     const totalPaidServices = doctor.paidServices + ((doctor.transferredIn || []).filter(t => t.paidServices).reduce((s, t) => s + t.paidServices, 0));
     const totalPaidMaterials = doctor.paidMaterials + ((doctor.transferredIn || []).filter(t => t.paidMaterials).reduce((s, t) => s + t.paidMaterials, 0));
 
-    if (doctorPercentageOn === 'services' || doctorPercentageOn === 'both') {
-      const servicesShare = totalPaidServices * (percentage / 100);
-      doctorShare += servicesShare;
-      shareBreakdown += `الخدمات: ${servicesShare.toFixed(2)} ${currencySymbol}<br>`;
-    }
-    if (doctorPercentageOn === 'materials' || doctorPercentageOn === 'both') {
-      const materialsShare = totalPaidMaterials * (percentage / 100);
-      doctorShare += materialsShare;
-      shareBreakdown += `المواد: ${materialsShare.toFixed(2)} ${currencySymbol}<br>`;
-    }
+    // حساب حصة الطبيب من كل حالة حسب نسبتها الخاصة
+    const allDoctorItems = [
+      ...(doctor.invoices || []),
+      ...(doctor.transferredIn || [])
+    ];
+    allDoctorItems.forEach(inv => {
+      const casePercent = inv.doctorCasePercentage || 0;
+      doctorShare += ((inv.paidServices || 0) + (inv.paidMaterials || 0)) * (casePercent / 100);
+    });
+    const servicesShare = totalPaidServices * (percentage / 100);
+    const materialsShare = totalPaidMaterials * (percentage / 100);
+    shareBreakdown += `الخدمات: ${servicesShare.toFixed(2)} ${currencySymbol}<br>`;
+    shareBreakdown += `المواد: ${materialsShare.toFixed(2)} ${currencySymbol}<br>`;
 
     const getPaymentMethodText = (method, details) => {
       switch (method) {
@@ -1111,6 +1353,7 @@ const Reports = () => {
     };
 
     // تجميع كل الفواتير والتحويلات في قائمة واحدة لعرضها
+    // تجميع كل الفواتير والتحويلات في قائمة واحدة لعرضها
     const allItems = [
       ...(doctor.invoices || []).map(inv => ({ ...inv, type: 'invoice' })),
       ...(doctor.transferredOut || []).map(t => ({
@@ -1124,7 +1367,8 @@ const Reports = () => {
         paidServices: t.paidServices,
         paidMaterials: t.paidMaterials,
         paymentMethod: t.paymentMethod,
-        paymentDetails: t.paymentDetails
+        paymentDetails: t.paymentDetails,
+        doctorCasePercentage: t.doctorCasePercentage || 0
       })),
       ...(doctor.transferredIn || []).map(t => ({
         type: 'transferIn',
@@ -1137,13 +1381,15 @@ const Reports = () => {
         paidServices: t.paidServices,
         paidMaterials: t.paidMaterials,
         paymentMethod: t.paymentMethod,
-        paymentDetails: t.paymentDetails
+        paymentDetails: t.paymentDetails,
+        doctorCasePercentage: t.doctorCasePercentage || 0
       }))
     ].sort((a, b) => new Date(b.date) - new Date(a.date));
 
+    let totalComputedShare = 0;
+
     const invoiceRows = allItems.map(item => {
       let paymentDetailsHtml = '';
-      // بناء تفاصيل الدفع بناءً على paymentDetails
       if (item.paymentMethod === 'card' && item.paymentDetails) {
         paymentDetailsHtml = `<br><small>${item.paymentDetails.cardNumber ? `رقم البطاقة: ${item.paymentDetails.cardNumber}` : ''} ${item.paymentDetails.cardType ? `(${item.paymentDetails.cardType})` : ''}</small>`;
       } else if (item.paymentMethod === 'transfer' && item.paymentDetails) {
@@ -1151,13 +1397,30 @@ const Reports = () => {
       } else if (item.paymentMethod === 'check' && item.paymentDetails) {
         paymentDetailsHtml = `<br><small>رقم الشيك: ${item.paymentDetails.checkNumber || ''}</small>`;
       } else if (item.paymentMethod === 'insurance' && item.paymentDetails) {
-        // عرض التأمين مع تفاصيل الطريقة الفرعية
         const subMethod = item.paymentDetails.insuranceSubMethod;
         const subMethodText = subMethod === 'transfer' ? 'حوالة' : subMethod === 'check' ? 'شيك' : subMethod === 'card' ? 'بطاقة' : subMethod === 'cash' ? 'نقدي' : '';
         paymentDetailsHtml = `<br><small>تأمين: ${item.paymentDetails.insuranceCompany || ''} ${subMethodText ? `(${subMethodText})` : ''}</small>`;
       }
 
       const descriptionCell = item.type === 'invoice' ? (item.items?.map(i => i.name).join(', ') || '') : item.description;
+
+      const casePercent = item.doctorCasePercentage || 0;
+      const paidServices = item.paidServices || 0;
+      const paidMaterials = item.paidMaterials || 0;
+      
+      let itemShare = 0;
+      if (item.type !== 'transferOut') {
+        const serviceShare = paidServices * (casePercent / 100);
+        const materialShare = paidMaterials * (casePercent / 100);
+        if (doctorPercentageOn === 'both') {
+          itemShare = serviceShare + materialShare;
+        } else if (doctorPercentageOn === 'services') {
+          itemShare = serviceShare;
+        } else if (doctorPercentageOn === 'materials') {
+          itemShare = materialShare;
+        }
+        totalComputedShare += itemShare;
+      }
 
       return `
         <tr>
@@ -1167,9 +1430,11 @@ const Reports = () => {
           <td>${descriptionCell}</td>
           <td>${item.total?.toFixed(2) || '0.00'} ${currencySymbol}</td>
           <td>${item.paid?.toFixed(2) || '0.00'} ${currencySymbol}</td>
-          <td>${item.paidServices?.toFixed(2) || '0.00'} ${currencySymbol}</td>
-          <td>${item.paidMaterials?.toFixed(2) || '0.00'} ${currencySymbol}</td>
           <td>${getPaymentMethodText(item.paymentMethod, item.paymentDetails)}${paymentDetailsHtml}</td>
+          <td>${casePercent}%</td>
+          <td style="color: ${item.type === 'transferOut' ? '#d9534f' : '#28a745'}; font-weight: bold;">
+            ${item.type === 'transferOut' ? '-' : itemShare.toFixed(2)} ${currencySymbol}
+          </td>
         </tr>
       `;
     }).join('');
@@ -1229,7 +1494,9 @@ const Reports = () => {
             ${summarySections}
             <tr><th colspan="2">الإجمالي</th></tr>
             <tr><td>إجمالي المدفوع (شامل التحويلات)</td><td>${(doctor.totalPaid + (doctor.transferredInAmount || 0)).toFixed(2)} ${currencySymbol}</td></tr>
-            <tr><td>نسبة الطبيب (${percentage}%)</td><td>${shareBreakdown ? shareBreakdown.replace(/<br>/g, ' ') : doctorShare.toFixed(2) + ' ' + currencySymbol}</td></tr>
+            <tr><td>إجمالي المستحق للطبيب</td><td>${totalComputedShare.toFixed(2)} ${currencySymbol}</td></tr>
+            <tr><td>إجمالي المسدد للطبيب مسبقاً</td><td>${(doctor.totalPaidToDoctor || 0).toFixed(2)} ${currencySymbol}</td></tr>
+            <tr><td style="font-weight:bold; color: #d9534f;">المتبقي للطبيب</td><td style="font-weight:bold; color: #d9534f;">${Math.max(0, totalComputedShare - (doctor.totalPaidToDoctor || 0)).toFixed(2)} ${currencySymbol}</td></tr>
           </table>
         </div>
 
@@ -1243,13 +1510,19 @@ const Reports = () => {
               <th>الوصف</th>
               <th>الإجمالي</th>
               <th>المدفوع الكلي</th>
-              <th>مدفوع الخدمات</th>
-              <th>مدفوع المواد</th>
               <th>طريقة الدفع/ملاحظات</th>
+              <th>النسبة</th>
+              <th>المستحق</th>
             </tr>
           </thead>
           <tbody>${invoiceRows}</tbody>
         </table>
+        ${doctorPercentageOn !== 'both' ? `
+        <div style="margin-top: 20px; padding: 15px; border: 2px solid #e67e22; border-radius: 8px; background: #fff8f0;">
+          <p style="margin: 0; font-weight: bold; color: #e67e22;">⚠️ تنبيه: يتم احتساب النسبة بشكل مخصص</p>
+          <p style="margin: 5px 0 0 0; color: #555;">يتم حالياً احتساب النسبة على ${doctorPercentageOn === 'materials' ? 'المواد فقط وتم استبعاد قيمة العلاج' : 'العلاج فقط وتم استبعاد قيمة المواد'} من المستحقات المالية للطبيب في هذا التقرير.</p>
+        </div>
+        ` : ''}
       </body>
       </html>
     `);
@@ -2468,194 +2741,427 @@ const Reports = () => {
         </div>
       )}
 
-      {reportType === 'doctors' && (
-        <div className="row">
+      {reportType === 'doctors' && (() => {
+        // حساب مستحقات كل طبيب باستخدام نسبة كل حالة من الفاتورة
+        const computeDoctorMonthlyData = (doctor) => {
+          // تجميع جميع الفواتير والتحويلات
+          const allItems = [
+            ...(doctor.invoices || []).map(inv => ({ ...inv, itemType: 'invoice' })),
+            ...(doctor.transferredIn || []).map(t => ({
+              itemType: 'transferIn',
+              date: t.date,
+              invoiceNumber: t.invoiceNumber,
+              patientName: t.patientName,
+              description: `تحويل من ${t.fromDoctorName}`,
+              total: t.amount,
+              paid: t.amount,
+              paidServices: t.paidServices,
+              paidMaterials: t.paidMaterials,
+              doctorCasePercentage: t.doctorCasePercentage,
+              paymentMethod: t.paymentMethod,
+              paymentDetails: t.paymentDetails
+            }))
+          ];
+
+          // تجميع حسب الشهر
+          const monthlyMap = {};
+          let totalDoctorShare = 0;
+          let totalPaidAll = 0;
+          let totalRevenueAll = 0;
+
+          allItems.forEach(item => {
+            const itemDate = new Date(item.date);
+            const monthKey = `${itemDate.getFullYear()}-${String(itemDate.getMonth() + 1).padStart(2, '0')}`;
+            const monthLabel = itemDate.toLocaleDateString('ar-LY', { year: 'numeric', month: 'long' });
+
+            if (!monthlyMap[monthKey]) {
+              monthlyMap[monthKey] = { label: monthLabel, key: monthKey, cases: [], totalShare: 0, totalPaid: 0, totalRevenue: 0 };
+            }
+
+            const casePercent = item.doctorCasePercentage || 0;
+            const paidServices = item.paidServices || 0;
+            const paidMaterials = item.paidMaterials || 0;
+            const totalPaid = paidServices + paidMaterials;
+            const servicesRevenue = item.servicesRevenue || 0;
+            const materialsRevenue = item.materialsRevenue || 0;
+            const totalRevenue = item.total || (servicesRevenue + materialsRevenue);
+
+            // النسبة تُحسب على المدفوع (مباشر + تسديدات لاحقة)
+            const serviceShare = paidServices * (casePercent / 100);
+            const materialShare = paidMaterials * (casePercent / 100);
+            let caseShare = 0;
+            if (doctorPercentageOn === 'both') {
+              caseShare = serviceShare + materialShare;
+            } else if (doctorPercentageOn === 'services') {
+              caseShare = serviceShare;
+            } else if (doctorPercentageOn === 'materials') {
+              caseShare = materialShare;
+            }
+
+            monthlyMap[monthKey].cases.push({
+              patientName: item.patientName || 'غير محدد',
+              invoiceNumber: item.invoiceNumber,
+              date: item.date,
+              totalRevenue,
+              paidServices,
+              paidMaterials,
+              totalPaid,
+              percentage: casePercent,
+              serviceShare,
+              materialShare,
+              caseShare,
+              itemType: item.itemType,
+              items: item.items,
+              paymentMethod: item.paymentMethod
+            });
+
+            monthlyMap[monthKey].totalShare += caseShare;
+            monthlyMap[monthKey].totalPaid += totalPaid;
+            monthlyMap[monthKey].totalRevenue += totalRevenue;
+            totalDoctorShare += caseShare;
+            totalPaidAll += totalPaid;
+            totalRevenueAll += totalRevenue;
+          });
+
+          // ترتيب الأشهر من الأقدم للأحدث لخصم المدفوعات السابقة بالتسلسل
+          const monthsAsc = Object.values(monthlyMap).sort((a, b) => a.key.localeCompare(b.key));
+          let remainingPaid = doctor.totalPaidToDoctor || 0;
+
+          monthsAsc.forEach(m => {
+            const originalShare = m.totalShare;
+            // نحتفظ بالقيمة الأصلية للمستحق لعرضها إذا لزم الأمر
+            m.originalTotalShare = originalShare;
+            
+            if (remainingPaid >= originalShare) {
+              m.totalShare = 0;
+              remainingPaid -= originalShare;
+            } else if (remainingPaid > 0) {
+              m.totalShare -= remainingPaid;
+              remainingPaid = 0;
+            }
+          });
+
+          // ترتيب الأشهر من الأحدث للأقدم للعرض
+          const months = monthsAsc.sort((a, b) => b.key.localeCompare(a.key));
+          // ترتيب الحالات داخل كل شهر من الأحدث
+          months.forEach(m => m.cases.sort((a, b) => new Date(b.date) - new Date(a.date)));
+
+          const totalDoctorShareAfterPayments = Math.max(0, totalDoctorShare - (doctor.totalPaidToDoctor || 0));
+
+          return { months, totalDoctorShare: totalDoctorShareAfterPayments, totalPaidAll, totalRevenueAll };
+        };
+
+        // إضافة الخصائص المحسوبة لكل الأطباء لعرضها في البطاقات
+        const processedDoctors = filteredDoctorReports.map(doctor => {
+          const computed = computeDoctorMonthlyData(doctor);
+          return { ...doctor, computed };
+        });
+
+        // حساب الأطباء الدائنون (لديهم مستحقات غير مسددة)
+        const creditorDoctors = processedDoctors.filter(d => d.computed.totalDoctorShare > 0);
+
+        return (
+        <div className="row" ref={doctorReportRef}>
           <div className="col-12 mb-4">
-            <div className="card">
-              <div className="card-header" style={{ background: 'linear-gradient(135deg, #6f42c1 0%, #9b59b6 100%)', color: 'white' }}>
-                <h5 className="mb-0"><i className="fas fa-user-md me-2"></i>تقرير الأطباء</h5>
+            <div className="card shadow-sm border-0">
+              <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2" style={{ background: 'linear-gradient(135deg, #6f42c1 0%, #9b59b6 100%)', color: 'white', borderTopLeftRadius: '10px', borderTopRightRadius: '10px' }}>
+                <h5 className="mb-0">
+                  {doctorReportView === 'main' && <><i className="fas fa-user-md me-2"></i>تقارير الأطباء</>}
+                  {doctorReportView === 'profile' && selectedDoctorProfile && <><i className="fas fa-arrow-right me-2" style={{cursor: 'pointer'}} onClick={() => { setDoctorReportView('main'); scrollToDoctorReport(); }}></i>ملف الطبيب: {selectedDoctorProfile.name}</>}
+                  {doctorReportView === 'month' && selectedMonthDetails && <><i className="fas fa-arrow-right me-2" style={{cursor: 'pointer'}} onClick={() => { setDoctorReportView('profile'); scrollToDoctorReport(); }}></i>تفاصيل شهر {selectedMonthDetails.label}</>}
+                </h5>
+                <div className="d-flex gap-2 align-items-center">
+                  <select
+                    className="form-select form-select-sm"
+                    style={{ width: 'auto', minWidth: '220px' }}
+                    value={doctorPercentageOn}
+                    onChange={(e) => setDoctorPercentageOn(e.target.value)}
+                  >
+                    <option value="both">النسبة على: العلاج والمواد معاً</option>
+                    <option value="services">النسبة على: العلاج فقط</option>
+                    <option value="materials">النسبة على: المواد فقط</option>
+                  </select>
+                  {doctorReportView === 'profile' && selectedDoctorProfile && (
+                     <div className="d-flex gap-2 flex-wrap">
+                       <button className="btn btn-warning btn-sm" onClick={() => {
+                         setCustomPercentageValue('');
+                         setShowCustomPercentageModal(true);
+                       }}>
+                          <i className="fas fa-percentage me-1"></i>تحديد النسبة
+                       </button>
+                       <button className="btn btn-light btn-sm" onClick={() => printShortDoctorReport(selectedDoctorProfile, 0, settings)}>
+                          <i className="fas fa-receipt me-1"></i>طباعة واصل مختصر
+                       </button>
+                       <button className="btn btn-light btn-sm" onClick={() => printDoctorReport(selectedDoctorProfile, 0, settings)}>
+                          <i className="fas fa-file-invoice-dollar me-1"></i>طباعة تقرير مالي مفصل
+                       </button>
+                     </div>
+                  )}
+                </div>
               </div>
               <div className="card-body">
-                {/* فلاتر التقرير - متجاوبة */}
-                <div className="row mb-3 g-2">
-                  <div className="col-12 col-sm-6 col-md-3">
-                    <label className="form-label fw-bold small">نسبة الطبيب (%)</label>
-                    <input
-                      type="number"
-                      className="form-control form-control-sm"
-                      value={doctorPercentage}
-                      onChange={(e) => setDoctorPercentage(Math.min(100, Math.max(0, parseFloat(e.target.value) || 0)))}
-                      min="0"
-                      max="100"
-                      step="1"
-                    />
-                  </div>
-                  <div className="col-12 col-sm-6 col-md-3">
-                    <label className="form-label fw-bold small">احتساب النسبة على</label>
-                    <select
-                      className="form-select form-select-sm"
-                      value={doctorPercentageOn}
-                      onChange={(e) => setDoctorPercentageOn(e.target.value)}
-                    >
-                      <option value="services">الخدمات فقط</option>
-                      <option value="materials">المواد فقط</option>
-                      <option value="both">الخدمات والمواد معاً</option>
-                    </select>
-                  </div>
-                  <div className="col-12 col-sm-12 col-md-3">
-                    <label className="form-label fw-bold small">بحث باسم الطبيب</label>
-                    <input
-                      type="text"
-                      className="form-control form-control-sm"
-                      placeholder="ابحث عن طبيب..."
-                      value={doctorSearchTerm}
-                      onChange={(e) => setDoctorSearchTerm(e.target.value)}
-                    />
-                  </div>
-                </div>
+                {/* Main View */}
+                {doctorReportView === 'main' && (
+                  <>
+                    <div className="row mb-3 g-2">
+                      <div className="col-12 col-sm-6 col-md-4">
+                        <label className="form-label fw-bold small">بحث باسم الطبيب</label>
+                        <input
+                          type="text"
+                          className="form-control form-control-sm"
+                          placeholder="ابحث عن طبيب..."
+                          value={doctorSearchTerm}
+                          onChange={(e) => setDoctorSearchTerm(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                    
+                    {processedDoctors.length === 0 ? (
+                      <div className="text-center py-4 text-muted">
+                        <i className="fas fa-user-md fa-3x mb-3" style={{ opacity: 0.3 }}></i>
+                        <p>لا توجد بيانات للأطباء في هذه الفترة</p>
+                      </div>
+                    ) : (
+                      <div className="row g-3">
+                        {processedDoctors.map((doctor, index) => {
+                          const data = doctor.computed;
+                          const totalRevenue = doctor.servicesRevenue + doctor.materialsRevenue;
+                          const totalPaid = doctor.paidServices + doctor.paidMaterials + 
+                            ((doctor.transferredIn || []).reduce((s, t) => s + (t.paidServices || 0) + (t.paidMaterials || 0), 0));
+                          const totalRemaining = Math.max(0, totalRevenue - totalPaid);
 
-                {/* عرض الأطباء كبطاقات متجاوبة */}
-                {filteredDoctorReports.length === 0 ? (
-                  <div className="text-center py-4 text-muted">
-                    <i className="fas fa-user-md fa-3x mb-3" style={{ opacity: 0.3 }}></i>
-                    <p>لا توجد بيانات للأطباء في هذه الفترة</p>
-                  </div>
-                ) : (
-                  <div className="row g-3">
-                    {filteredDoctorReports.map((doctor, index) => {
-                      const transferredInServices = ((doctor.transferredIn || []).filter(t => t.paidServices).reduce((s, t) => s + t.paidServices, 0));
-                      const transferredInMaterials = ((doctor.transferredIn || []).filter(t => t.paidMaterials).reduce((s, t) => s + t.paidMaterials, 0));
-                      const transferredOutServices = ((doctor.transferredOut || []).filter(t => t.paidServices).reduce((s, t) => s + t.paidServices, 0));
-                      const transferredOutMaterials = ((doctor.transferredOut || []).filter(t => t.paidMaterials).reduce((s, t) => s + t.paidMaterials, 0));
+                          return (
+                            <div key={doctor.id} className="col-12 col-md-6 col-lg-4">
+                              <div className="card h-100 shadow-sm" style={{ borderTop: '4px solid #6f42c1', borderRadius: '10px' }}>
+                                <div className="card-body">
+                                  <div className="d-flex align-items-center mb-3">
+                                    <div style={{
+                                      background: 'linear-gradient(135deg, #6f42c1, #9b59b6)',
+                                      color: 'white',
+                                      width: '45px',
+                                      height: '45px',
+                                      borderRadius: '50%',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      fontSize: '1.2rem',
+                                      fontWeight: 'bold',
+                                      marginRight: '15px'
+                                    }}>
+                                      {index + 1}
+                                    </div>
+                                    <div>
+                                      <h6 className="mb-0 fw-bold text-dark">{doctor.name}</h6>
+                                      <small className="text-muted">{doctor.specialty || 'طبيب أسنان'}</small>
+                                    </div>
+                                  </div>
+                                  
+                                  <div className="row g-2 mb-3">
+                                    <div className="col-6">
+                                      <div className="p-2 rounded text-center" style={{ background: '#f8f9fa' }}>
+                                        <small className="text-muted d-block" style={{fontSize: '0.7rem'}}>إجمالي الإيرادات</small>
+                                        <strong className="text-primary" style={{fontSize: '0.9rem'}}>{totalRevenue.toFixed(2)}</strong>
+                                      </div>
+                                    </div>
+                                    <div className="col-6">
+                                      <div className="p-2 rounded text-center" style={{ background: '#f8f9fa' }}>
+                                        <small className="text-muted d-block" style={{fontSize: '0.7rem'}}>المدفوع من الحالات</small>
+                                        <strong className="text-success" style={{fontSize: '0.9rem'}}>{totalPaid.toFixed(2)}</strong>
+                                      </div>
+                                    </div>
+                                    <div className="col-6">
+                                      <div className="p-2 rounded text-center" style={{ background: '#f8f9fa' }}>
+                                        <small className="text-muted d-block" style={{fontSize: '0.7rem'}}>المتبقي من الحالات</small>
+                                        <strong className="text-danger" style={{fontSize: '0.9rem'}}>{totalRemaining.toFixed(2)}</strong>
+                                      </div>
+                                    </div>
+                                    <div className="col-6">
+                                      <div className="p-2 rounded text-center" style={{ background: '#f8f9fa' }}>
+                                        <small className="text-muted d-block" style={{fontSize: '0.7rem'}}>المستحق للطبيب</small>
+                                        <strong style={{ color: '#fd7e14', fontSize: '0.9rem' }}>{data.totalDoctorShare.toFixed(2)}</strong>
+                                      </div>
+                                    </div>
+                                  </div>
 
-                      const totalPaidServices = doctor.paidServices + transferredInServices;
-                      const totalPaidMaterials = doctor.paidMaterials + transferredInMaterials;
-
-                      let doctorShare = 0;
-                      if (doctorPercentageOn === 'services' || doctorPercentageOn === 'both') {
-                        doctorShare += totalPaidServices * (doctorPercentage / 100);
-                      }
-                      if (doctorPercentageOn === 'materials' || doctorPercentageOn === 'both') {
-                        doctorShare += totalPaidMaterials * (doctorPercentage / 100);
-                      }
-
-                      return (
-                        <div key={doctor.id} className="col-12 col-md-6 col-lg-4">
-                          <div className="card h-100" style={{ borderTop: '4px solid #6f42c1' }}>
-                            {/* رأس البطاقة - اسم الطبيب */}
-                            <div className="card-header d-flex justify-content-between align-items-center py-2" style={{ background: 'linear-gradient(135deg, #f8f4ff 0%, #f0e6ff 100%)' }}>
-                              <div className="d-flex align-items-center gap-2">
-                                <div style={{
-                                  background: 'linear-gradient(135deg, #6f42c1, #9b59b6)',
-                                  color: 'white',
-                                  width: '32px',
-                                  height: '32px',
-                                  borderRadius: '50%',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  fontSize: '0.85rem',
-                                  fontWeight: 'bold'
-                                }}>
-                                  {index + 1}
+                                  <button 
+                                    className="btn w-100 btn-outline-primary"
+                                    style={{ borderColor: '#6f42c1', color: '#6f42c1' }}
+                                    onClick={() => {
+                                      setSelectedDoctorProfile(doctor);
+                                      setDoctorReportView('profile');
+                                      scrollToDoctorReport();
+                                    }}
+                                  >
+                                    <i className="fas fa-folder-open me-2"></i>ملف الطبيب
+                                  </button>
                                 </div>
-                                <strong style={{ color: '#6f42c1', fontSize: '1rem' }}>{doctor.name}</strong>
                               </div>
-                              <button
-                                className="btn btn-sm"
-                                style={{ background: '#6f42c1', color: 'white', fontSize: '0.75rem', padding: '0.3rem 0.6rem' }}
-                                onClick={() => printDoctorReport(doctor, doctorPercentage, settings)}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {/* Profile View */}
+                {doctorReportView === 'profile' && selectedDoctorProfile && (
+                  <>
+                    <div className="row mb-3 g-2">
+                      <div className="col-12 col-sm-6 col-md-4">
+                        <label className="form-label fw-bold small">بحث عن شهر</label>
+                        <input
+                          type="text"
+                          className="form-control form-control-sm"
+                          placeholder="مثلاً: شهر 2 - 2026..."
+                          value={doctorProfileSearchMonth}
+                          onChange={(e) => setDoctorProfileSearchMonth(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                    
+                    {selectedDoctorProfile.computed.months.length === 0 ? (
+                      <div className="text-center py-4 text-muted">
+                         <i className="fas fa-calendar-times fa-3x mb-3" style={{ opacity: 0.3 }}></i>
+                         <p>لا توجد أشهر مسجلة لهذا الطبيب</p>
+                      </div>
+                    ) : (
+                      <div className="list-group">
+                        {selectedDoctorProfile.computed.months
+                          .filter(m => m.label.toLowerCase().includes(doctorProfileSearchMonth.toLowerCase()))
+                          .map(month => (
+                          <div key={month.key} className="list-group-item list-group-item-action d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 p-3 mb-2 shadow-sm" style={{borderRadius: '8px', border: '1px solid #e9ecef'}}>
+                            <div className="d-flex align-items-center cursor-pointer flex-grow-1" onClick={() => {
+                                setSelectedMonthDetails(month);
+                                setDoctorReportView('month');
+                                scrollToDoctorReport();
+                              }}>
+                              <div className="bg-light p-3 rounded-circle me-3 text-center" style={{ width: '60px', height: '60px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                                <i className="fas fa-calendar-alt text-primary mb-1"></i>
+                              </div>
+                              <div>
+                                <h6 className="mb-1 fw-bold">{month.label}</h6>
+                                <span className="text-muted small">المستحق للطبيب: <strong style={{ color: '#fd7e14' }}>{month.totalShare.toFixed(2)} {currency}</strong></span>
+                              </div>
+                            </div>
+                            
+                            <div className="d-flex align-items-center gap-3">
+                              <span className={`badge bg-${month.totalShare > 0 ? 'warning' : 'success'} p-2`}>
+                                {month.totalShare > 0 ? 'مستحق غير مسدد' : 'مسدد'}
+                              </span>
+                              <button 
+                                className="btn btn-sm btn-success"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setPayDoctorData(prev => ({ ...prev, amount: month.totalShare.toFixed(2), notes: `تسديد مستحقات ${month.label}` }));
+                                  setSelectedDoctorForPayments(selectedDoctorProfile);
+                                  setShowDoctorPaymentsModal(true);
+                                }}
+                                disabled={month.totalShare <= 0}
                               >
-                                <i className="fas fa-print me-1"></i>طباعة
+                                <i className="fas fa-money-check-alt me-1"></i>تسديد هذا الشهر
+                              </button>
+                              <button 
+                                className="btn btn-sm btn-outline-secondary"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedMonthDetails(month);
+                                  setDoctorReportView('month');
+                                  scrollToDoctorReport();
+                                }}
+                              >
+                                <i className="fas fa-eye"></i> التفاصيل
                               </button>
                             </div>
-
-                            <div className="card-body p-2">
-                              {/* الخدمات */}
-                              {(doctorPercentageOn === 'services' || doctorPercentageOn === 'both') && (
-                                <div className="mb-2">
-                                  <div className="small fw-bold mb-1" style={{ color: '#4a90e2' }}>
-                                    <i className="fas fa-teeth me-1"></i>الخدمات
-                                  </div>
-                                  <div style={{ background: '#f8f9fa', borderRadius: '8px', padding: '0.5rem', fontSize: '0.8rem' }}>
-                                    <div className="d-flex justify-content-between mb-1">
-                                      <span>الإيرادات:</span>
-                                      <strong>{doctor.servicesRevenue.toFixed(2)} {currency}</strong>
-                                    </div>
-                                    <div className="d-flex justify-content-between mb-1">
-                                      <span>مدفوع مباشر:</span>
-                                      <span style={{ color: '#28a745' }}>{doctor.paidServices.toFixed(2)} {currency}</span>
-                                    </div>
-                                    <div className="d-flex justify-content-between mb-1">
-                                      <span>وارد:</span>
-                                      <span style={{ color: '#17a2b8' }}>{transferredInServices.toFixed(2)} {currency}</span>
-                                    </div>
-                                    <div className="d-flex justify-content-between mb-1">
-                                      <span>صادر:</span>
-                                      <span style={{ color: '#ffc107' }}>{transferredOutServices.toFixed(2)} {currency}</span>
-                                    </div>
-                                    <div className="d-flex justify-content-between" style={{ borderTop: '1px solid #dee2e6', paddingTop: '0.25rem' }}>
-                                      <span>الباقي:</span>
-                                      <strong style={{ color: '#dc3545' }}>{doctor.remainingServices.toFixed(2)} {currency}</strong>
-                                    </div>
-                                  </div>
-                                </div>
-                              )}
-
-                              {/* المواد */}
-                              {(doctorPercentageOn === 'materials' || doctorPercentageOn === 'both') && (
-                                <div className="mb-2">
-                                  <div className="small fw-bold mb-1" style={{ color: '#ffc107' }}>
-                                    <i className="fas fa-pills me-1"></i>المواد
-                                  </div>
-                                  <div style={{ background: '#f8f9fa', borderRadius: '8px', padding: '0.5rem', fontSize: '0.8rem' }}>
-                                    <div className="d-flex justify-content-between mb-1">
-                                      <span>الإيرادات:</span>
-                                      <strong>{doctor.materialsRevenue.toFixed(2)} {currency}</strong>
-                                    </div>
-                                    <div className="d-flex justify-content-between mb-1">
-                                      <span>مدفوع مباشر:</span>
-                                      <span style={{ color: '#28a745' }}>{doctor.paidMaterials.toFixed(2)} {currency}</span>
-                                    </div>
-                                    <div className="d-flex justify-content-between mb-1">
-                                      <span>وارد:</span>
-                                      <span style={{ color: '#17a2b8' }}>{transferredInMaterials.toFixed(2)} {currency}</span>
-                                    </div>
-                                    <div className="d-flex justify-content-between mb-1">
-                                      <span>صادر:</span>
-                                      <span style={{ color: '#ffc107' }}>{transferredOutMaterials.toFixed(2)} {currency}</span>
-                                    </div>
-                                    <div className="d-flex justify-content-between" style={{ borderTop: '1px solid #dee2e6', paddingTop: '0.25rem' }}>
-                                      <span>الباقي:</span>
-                                      <strong style={{ color: '#dc3545' }}>{doctor.remainingMaterials.toFixed(2)} {currency}</strong>
-                                    </div>
-                                  </div>
-                                </div>
-                              )}
-
-                              {/* نسبة الطبيب */}
-                              <div style={{
-                                background: 'linear-gradient(135deg, #6f42c1, #9b59b6)',
-                                color: 'white',
-                                borderRadius: '8px',
-                                padding: '0.6rem',
-                                textAlign: 'center'
-                              }}>
-                                <div className="small" style={{ opacity: 0.9 }}>نسبة الطبيب ({doctorPercentage}%)</div>
-                                <div style={{ fontSize: '1.2rem', fontWeight: 'bold' }}>{doctorShare.toFixed(2)} {currency}</div>
-                              </div>
-                            </div>
                           </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {/* Month Details View */}
+                {doctorReportView === 'month' && selectedMonthDetails && (
+                  <>
+                    <div className="row mb-3 g-2">
+                      <div className="col-12 col-sm-6 col-md-4">
+                        <label className="form-label fw-bold small">بحث باسم المريض</label>
+                        <input
+                          type="text"
+                          className="form-control form-control-sm"
+                          placeholder="ابحث عن حالة..."
+                          value={monthDetailsSearchTerm}
+                          onChange={(e) => setMonthDetailsSearchTerm(e.target.value)}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="row g-2 mb-4">
+                      <div className="col-12 col-md-4">
+                        <div className="p-3 rounded text-center shadow-sm" style={{ background: '#e8f4fd', border: '1px solid #b8daff' }}>
+                          <div className="text-muted mb-1">إيراد الشهر</div>
+                          <h5 className="mb-0 text-primary">{selectedMonthDetails.totalRevenue.toFixed(2)} {currency}</h5>
                         </div>
-                      );
-                    })}
-                  </div>
+                      </div>
+                      <div className="col-12 col-md-4">
+                        <div className="p-3 rounded text-center shadow-sm" style={{ background: '#d4edda', border: '1px solid #c3e6cb' }}>
+                          <div className="text-muted mb-1">المدفوع من الحالات</div>
+                          <h5 className="mb-0 text-success">{selectedMonthDetails.totalPaid.toFixed(2)} {currency}</h5>
+                        </div>
+                      </div>
+                      <div className="col-12 col-md-4">
+                        <div className="p-3 rounded text-center shadow-sm" style={{ background: '#fff3cd', border: '1px solid #ffeeba' }}>
+                          <div className="text-muted mb-1">إجمالي المستحق للطبيب</div>
+                          <h5 className="mb-0" style={{color: '#fd7e14'}}>{selectedMonthDetails.totalShare.toFixed(2)} {currency}</h5>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="table-scroll-container">
+                      <div className="table-responsive">
+                        <table className="table table-hover table-sm mb-0">
+                          <thead className="bg-light">
+                            <tr>
+                              <th>#</th>
+                              <th>المريض</th>
+                              <th>التاريخ</th>
+                              <th>رقم الفاتورة</th>
+                              <th>المدفوع من المريض</th>
+                              <th>النسبة</th>
+                              <th>المستحق للطبيب</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {selectedMonthDetails.cases
+                              .filter(c => c.patientName.toLowerCase().includes(monthDetailsSearchTerm.toLowerCase()) || (c.invoiceNumber && c.invoiceNumber.toLowerCase().includes(monthDetailsSearchTerm.toLowerCase())))
+                              .map((cs, csIdx) => (
+                              <tr key={csIdx}>
+                                <td>{csIdx + 1}</td>
+                                <td>
+                                  <strong>{cs.patientName}</strong>
+                                  {cs.itemType === 'transferIn' && (
+                                    <span className="badge bg-info ms-1" style={{ fontSize: '0.65rem' }}>وارد</span>
+                                  )}
+                                </td>
+                                <td>{new Date(cs.date).toLocaleDateString('ar-LY')}</td>
+                                <td>{cs.invoiceNumber ? `#${cs.invoiceNumber}` : '-'}</td>
+                                <td className="text-success fw-bold">{cs.totalPaid.toFixed(2)} {currency}</td>
+                                <td><span className="badge bg-purple">{cs.percentage}%</span></td>
+                                <td style={{ color: '#fd7e14' }} className="fw-bold">{cs.caseShare.toFixed(2)} {currency}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </>
                 )}
               </div>
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {reportType === 'expenses' && (
         <div className="row">
@@ -3086,6 +3592,382 @@ const Reports = () => {
                 <i className="fas fa-print" style={{ marginLeft: '8px' }}></i>
                 طباعة
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* نافذة دفعات الطبيب ومستحقاته */}
+      {showDoctorPaymentsModal && selectedDoctorForPayments && (
+        <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }} onClick={(e) => {
+          if (e.target === e.currentTarget) setShowDoctorPaymentsModal(false);
+        }}>
+          <div className="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div className="modal-content">
+              <div className="modal-header" style={{ background: 'linear-gradient(135deg, #6f42c1 0%, #9b59b6 100%)', color: 'white' }}>
+                <h5 className="modal-title">
+                  <i className="fas fa-money-check-alt me-2"></i>
+                  دفعات ومستحقات الطبيب: {selectedDoctorForPayments.name}
+                </h5>
+                <button type="button" className="btn-close btn-close-white" onClick={() => setShowDoctorPaymentsModal(false)}></button>
+              </div>
+              <div className="modal-body">
+                {(() => {
+                  const monthlyData = {};
+                  const addShare = (dateStr, amount) => {
+                    if (!amount) return;
+                    const date = new Date(dateStr);
+                    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+                    if (!monthlyData[key]) monthlyData[key] = { month: key, dueAmount: 0, paidAmount: 0 };
+                    monthlyData[key].dueAmount += amount;
+                  };
+
+                  selectedDoctorForPayments.invoices?.forEach(inv => {
+                    const casePercent = inv.doctorCasePercentage || 0;
+                    let docShare = 0;
+                    docShare += (inv.paidServices || 0) * (casePercent / 100);
+                    docShare += (inv.paidMaterials || 0) * (casePercent / 100);
+                    addShare(inv.date, docShare);
+                  });
+
+                  selectedDoctorForPayments.transferredIn?.forEach(inv => {
+                    const casePercent = inv.doctorCasePercentage || 0;
+                    let docShare = 0;
+                    docShare += (inv.paidServices || 0) * (casePercent / 100);
+                    docShare += (inv.paidMaterials || 0) * (casePercent / 100);
+                    addShare(inv.date, docShare);
+                  });
+
+                  expenses.forEach(exp => {
+                    if (exp.category === 'salary' && (exp.supplierId === selectedDoctorForPayments.id || exp.supplierName === selectedDoctorForPayments.name || exp.description?.includes(selectedDoctorForPayments.name))) {
+                      const key = (exp.year && exp.month) 
+                        ? `${exp.year}-${String(exp.month).padStart(2, '0')}` 
+                        : `${new Date(exp.date).getFullYear()}-${String(new Date(exp.date).getMonth() + 1).padStart(2, '0')}`;
+                      
+                      if (!monthlyData[key]) monthlyData[key] = { month: key, dueAmount: 0, paidAmount: 0 };
+                      monthlyData[key].paidAmount += Math.abs(exp.amount || 0);
+                    }
+                  });
+
+                  const stats = Object.values(monthlyData).sort((a, b) => b.month.localeCompare(a.month));
+                  const totalDue = stats.reduce((sum, s) => sum + s.dueAmount, 0);
+                  const totalPaidDoc = stats.reduce((sum, s) => sum + s.paidAmount, 0);
+                  const totalRemaining = totalDue - totalPaidDoc;
+
+                  return (
+                    <>
+                      {/* ملخص سريع */}
+                      <div className="row g-3 mb-3">
+                        <div className="col-4">
+                          <div className="card text-center" style={{ borderTop: '3px solid #4a90e2' }}>
+                            <div className="card-body p-2">
+                              <div className="small text-muted">إجمالي المستحق</div>
+                              <div className="fw-bold text-primary">{totalDue.toFixed(2)} {currency}</div>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="col-4">
+                          <div className="card text-center" style={{ borderTop: '3px solid #28a745' }}>
+                            <div className="card-body p-2">
+                              <div className="small text-muted">إجمالي المدفوع</div>
+                              <div className="fw-bold text-success">{totalPaidDoc.toFixed(2)} {currency}</div>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="col-4">
+                          <div className="card text-center" style={{ borderTop: '3px solid #dc3545' }}>
+                            <div className="card-body p-2">
+                              <div className="small text-muted">المتبقي</div>
+                              <div className={`fw-bold ${totalRemaining > 0 ? 'text-danger' : 'text-muted'}`}>{totalRemaining.toFixed(2)} {currency}</div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* جدول الدفعات */}
+                      <div 
+                        className={`table-responsive ${doctorPaymentsTableScroll.className}`}
+                        ref={doctorPaymentsTableScroll.ref}
+                        onMouseDown={doctorPaymentsTableScroll.onMouseDown}
+                        onMouseLeave={doctorPaymentsTableScroll.onMouseLeave}
+                        onMouseUp={doctorPaymentsTableScroll.onMouseUp}
+                        onMouseMove={doctorPaymentsTableScroll.onMouseMove}
+                        style={{ ...doctorPaymentsTableScroll.style, maxHeight: '350px', overflowY: 'auto' }}
+                      >
+                        <table className="table table-hover table-bordered mb-0">
+                          <thead style={{ position: 'sticky', top: 0, zIndex: 1, backgroundColor: '#f8f9fa' }}>
+                            <tr>
+                              <th>الشهر (فترة الخدمة)</th>
+                              <th>المستحق (حصة الطبيب)</th>
+                              <th>المدفوع (من المصروفات)</th>
+                              <th>الرصيد المتبقي</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {stats.length > 0 ? stats.map((stat, idx) => {
+                              const remaining = stat.dueAmount - stat.paidAmount;
+                              return (
+                                <tr key={idx}>
+                                  <td className="fw-bold" style={{ direction: 'ltr', textAlign: 'right' }}>{stat.month}</td>
+                                  <td className="text-primary">{stat.dueAmount.toFixed(2)} {currency}</td>
+                                  <td className="text-success">{stat.paidAmount.toFixed(2)} {currency}</td>
+                                  <td className={remaining > 0 ? "text-danger fw-bold" : remaining < 0 ? "text-warning fw-bold" : "text-muted"}>
+                                    {remaining.toFixed(2)} {currency}
+                                  </td>
+                                </tr>
+                              );
+                            }) : (
+                              <tr><td colSpan="4" className="text-center text-muted py-3">لا توجد سجلات مالية لهذا الطبيب.</td></tr>
+                            )}
+                          </tbody>
+                          {stats.length > 0 && (
+                            <tfoot style={{ backgroundColor: '#e9ecef', fontWeight: 'bold' }}>
+                              <tr>
+                                <td>الإجمالي الكلي</td>
+                                <td className="text-primary">{totalDue.toFixed(2)} {currency}</td>
+                                <td className="text-success">{totalPaidDoc.toFixed(2)} {currency}</td>
+                                <td className={totalRemaining > 0 ? "text-danger" : ""}>
+                                  {totalRemaining.toFixed(2)} {currency}
+                                </td>
+                              </tr>
+                            </tfoot>
+                          )}
+                        </table>
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
+              <div className="modal-footer">
+                <button className="btn btn-sm btn-outline-secondary" onClick={() => {
+                  const printContent = document.querySelector('.modal-body');
+                  const printWindow = window.open('', '_blank');
+                  printWindow.document.write(`
+                    <html dir="rtl"><head><title>دفعات ${selectedDoctorForPayments.name}</title>
+                    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
+                    <style>body{padding:20px;font-family:sans-serif} @media print{.no-print{display:none}}</style>
+                    </head><body>
+                    <h4 class="text-center mb-3">دفعات ومستحقات الطبيب: ${selectedDoctorForPayments.name}</h4>
+                    ${printContent?.innerHTML || ''}
+                    </body></html>
+                  `);
+                  printWindow.document.close();
+                  setTimeout(() => printWindow.print(), 500);
+                }}>
+                  <i className="fas fa-print me-1"></i>طباعة الكشف
+                </button>
+                <button className="btn btn-sm btn-success" onClick={() => setShowPayDoctorForm(true)}>
+                  <i className="fas fa-hand-holding-usd me-1"></i>تسديد مستحقات
+                </button>
+                <button className="btn btn-sm btn-secondary" onClick={() => setShowDoctorPaymentsModal(false)}>
+                  <i className="fas fa-times me-1"></i>إغلاق
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* نافذة نموذج الدفع للطبيب */}
+      {showPayDoctorForm && (
+        <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.6)', zIndex: 1060 }}>
+          <div className="modal-dialog modal-dialog-centered">
+            <div className="modal-content">
+              <div className="modal-header bg-success text-white">
+                <h5 className="modal-title">تسديد مستحقات - {selectedDoctorForPayments?.name}</h5>
+                <button type="button" className="btn-close btn-close-white" onClick={() => setShowPayDoctorForm(false)}></button>
+              </div>
+              <form onSubmit={handlePayDoctorSubmit}>
+                <div className="modal-body">
+                  <div className="mb-3">
+                    <label className="form-label fw-bold">المبلغ المدفوع</label>
+                    <div className="input-group">
+                      <input 
+                        type="number" 
+                        className="form-control" 
+                        required 
+                        min="0.1" 
+                        step="0.01"
+                        value={payDoctorData.amount} 
+                        onChange={(e) => setPayDoctorData({...payDoctorData, amount: e.target.value})}
+                      />
+                      <span className="input-group-text">{currency}</span>
+                    </div>
+                  </div>
+                  <div className="mb-3">
+                    <label className="form-label fw-bold">تاريخ الدفع</label>
+                    <input 
+                      type="date" 
+                      className="form-control" 
+                      required 
+                      value={payDoctorData.date} 
+                      onChange={(e) => setPayDoctorData({...payDoctorData, date: e.target.value})}
+                    />
+                  </div>
+                  <div className="mb-3">
+                    <label className="form-label fw-bold">طريقة الدفع</label>
+                    <select 
+                      className="form-select" 
+                      value={payDoctorData.paymentMethod}
+                      onChange={(e) => setPayDoctorData({...payDoctorData, paymentMethod: e.target.value})}
+                    >
+                      <option value="cash">نقدي (خزينة)</option>
+                      <option value="transfer">تحويل بنكي</option>
+                      <option value="check">شيك</option>
+                    </select>
+                  </div>
+                  {payDoctorData.paymentMethod !== 'cash' && (
+                    <div className="mb-3">
+                      <label className="form-label fw-bold">الحساب البنكي المسحوب منه (الصادر)</label>
+                      <select 
+                        className="form-select" 
+                        required 
+                        value={payDoctorData.bankAccountId}
+                        onChange={(e) => setPayDoctorData({...payDoctorData, bankAccountId: e.target.value})}
+                      >
+                        <option value="">-- اختر الحساب البنكي --</option>
+                        {bankAccounts?.filter(b => b.isActive !== false).map(acc => (
+                          <option key={acc.id} value={acc.id}>{acc.bankName} - {acc.accountNumber}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  <div className="mb-3">
+                    <label className="form-label fw-bold">ملاحظات (اختياري)</label>
+                    <textarea 
+                      className="form-control" 
+                      rows="2"
+                      value={payDoctorData.notes}
+                      onChange={(e) => setPayDoctorData({...payDoctorData, notes: e.target.value})}
+                    ></textarea>
+                  </div>
+                </div>
+                <div className="modal-footer">
+                  <button type="submit" className="btn btn-success">
+                    <i className="fas fa-check me-1"></i>تأكيد الدفع
+                  </button>
+                  <button type="button" className="btn btn-secondary" onClick={() => setShowPayDoctorForm(false)}>
+                    إلغاء
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* خيارات الطباعة بعد الدفع */}
+      {printOptionsDoctor && (
+        <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.6)', zIndex: 1060 }}>
+          <div className="modal-dialog modal-dialog-centered">
+            <div className="modal-content text-center p-4">
+              <h4 className="mb-4 text-success"><i className="fas fa-check-circle me-2"></i>تم تأكيد الدفع بنجاح</h4>
+              <p className="mb-4">يرجى اختيار نوع الفاتورة المراد طباعتها:</p>
+              <div className="d-flex flex-column gap-3">
+                <button className="btn btn-primary btn-lg" onClick={() => printShortDoctorReport(printOptionsDoctor, 0, settings)}>
+                  <i className="fas fa-receipt me-2"></i>طباعة واصل مختصر
+                </button>
+                <button className="btn btn-outline-primary btn-lg" onClick={() => printDoctorReport(printOptionsDoctor, 0, settings)}>
+                  <i className="fas fa-file-invoice-dollar me-2"></i>طباعة تقرير مالي مفصل
+                </button>
+                <button className="btn btn-light" onClick={() => setPrintOptionsDoctor(null)}>
+                  إغلاق
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* مودال تحديد النسبة المخصصة */}
+      {showCustomPercentageModal && selectedDoctorProfile && (
+        <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }} onClick={(e) => {
+          if (e.target === e.currentTarget) setShowCustomPercentageModal(false);
+        }}>
+          <div className="modal-dialog modal-dialog-centered">
+            <div className="modal-content">
+              <div className="modal-header" style={{ background: 'linear-gradient(135deg, #e67e22 0%, #f39c12 100%)', color: 'white' }}>
+                <h5 className="modal-title">
+                  <i className="fas fa-percentage me-2"></i>
+                  تحديد نسبة مخصصة - {selectedDoctorProfile.name}
+                </h5>
+                <button type="button" className="btn-close btn-close-white" onClick={() => setShowCustomPercentageModal(false)}></button>
+              </div>
+              <div className="modal-body">
+                {(() => {
+                  const casesWithoutPercentage = (selectedDoctorProfile.invoices || []).filter(
+                    inv => (!inv.doctorCasePercentage || inv.doctorCasePercentage === 0) && inv.id
+                  ).length;
+                  const casesWithPercentage = (selectedDoctorProfile.invoices || []).filter(
+                    inv => inv.doctorCasePercentage && inv.doctorCasePercentage > 0
+                  ).length;
+
+                  return (
+                    <>
+                      <div className="alert alert-info mb-3">
+                        <i className="fas fa-info-circle me-2"></i>
+                        سيتم تطبيق النسبة على الحالات التي <strong>لم تُحدد نسبتها</strong> من صفحة المبيعات فقط.
+                        الحالات التي تم تحديد نسبتها مسبقاً لن تتغير.
+                      </div>
+
+                      <div className="row g-2 mb-3">
+                        <div className="col-6">
+                          <div className="p-3 rounded text-center" style={{ background: '#fff3cd', border: '1px solid #ffeeba' }}>
+                            <div className="text-muted small mb-1">حالات بدون نسبة</div>
+                            <h5 className="mb-0 text-warning fw-bold">{casesWithoutPercentage}</h5>
+                            <small className="text-muted">سيتم تحديثها</small>
+                          </div>
+                        </div>
+                        <div className="col-6">
+                          <div className="p-3 rounded text-center" style={{ background: '#d4edda', border: '1px solid #c3e6cb' }}>
+                            <div className="text-muted small mb-1">حالات بنسبة محددة</div>
+                            <h5 className="mb-0 text-success fw-bold">{casesWithPercentage}</h5>
+                            <small className="text-muted">لن تتغير</small>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mb-3">
+                        <label className="form-label fw-bold">النسبة المطلوبة (%)</label>
+                        <div className="input-group">
+                          <input
+                            type="number"
+                            className="form-control form-control-lg text-center"
+                            placeholder="مثال: 30"
+                            min="0"
+                            max="100"
+                            value={customPercentageValue}
+                            onChange={(e) => setCustomPercentageValue(e.target.value)}
+                            autoFocus
+                          />
+                          <span className="input-group-text fw-bold">%</span>
+                        </div>
+                      </div>
+
+                      {casesWithoutPercentage === 0 && (
+                        <div className="alert alert-warning mb-0">
+                          <i className="fas fa-exclamation-triangle me-2"></i>
+                          جميع الحالات لديها نسبة محددة مسبقاً من المبيعات. لا يمكن تعديلها من هنا.
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
+              </div>
+              <div className="modal-footer">
+                <button className="btn btn-secondary" onClick={() => setShowCustomPercentageModal(false)}>
+                  <i className="fas fa-times me-1"></i>إلغاء
+                </button>
+                <button 
+                  className="btn btn-warning"
+                  onClick={handleApplyCustomPercentage}
+                  disabled={(selectedDoctorProfile.invoices || []).filter(
+                    inv => (!inv.doctorCasePercentage || inv.doctorCasePercentage === 0) && inv.id
+                  ).length === 0}
+                >
+                  <i className="fas fa-check me-1"></i>تطبيق النسبة
+                </button>
+              </div>
             </div>
           </div>
         </div>

@@ -200,9 +200,9 @@ const Navbar = ({ user, orgData, onLogout, onToggleSidebar, sidebarOpen }) => {
 
                       <div className="support-contact">
                         <p>للتجديد أو الدعم الفني:</p>
-                        <a href="tel:0913024449" className="support-phone">
+                        <a href="tel:0920216716" className="support-phone">
                           <i className="fas fa-phone-alt"></i>
-                          0913024449
+                          0920216716
                         </a>
                       </div>
                     </div>

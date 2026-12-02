@@ -43,35 +43,35 @@ const Suppliers = () => {
 
   // أنواع الموردين الخاصة بعيادة الأسنان
   const supplierTypes = [
-    { value: 'dental_materials', label: 'مواد طب الأسنان', icon: '💊' },
-    { value: 'dental_equipment', label: 'أجهزة طب الأسنان', icon: '🦷' },
-    { value: 'consumables', label: 'مستهلكات طبية', icon: '💉' },
-    { value: 'pharmaceutical', label: 'أدوية ومستحضرات', icon: '🧪' },
-    { value: 'laboratory', label: 'مختبر الأسنان', icon: '🔬' },
-    { value: 'sterilization', label: 'مواد تعقيم', icon: '🧼' },
-    { value: 'office_supplies', label: 'مستلزمات مكتبية', icon: '📄' },
-    { value: 'other', label: 'أخرى', icon: '📦' }
+    { value: 'dental_materials', label: 'مواد طب الأسنان', icon: <i className="fas fa-pills mb-1 d-block" style={{fontSize: '1.2rem'}}></i> },
+    { value: 'dental_equipment', label: 'أجهزة طب الأسنان', icon: <i className="fas fa-tooth mb-1 d-block" style={{fontSize: '1.2rem'}}></i> },
+    { value: 'consumables', label: 'مستهلكات طبية', icon: <i className="fas fa-syringe mb-1 d-block" style={{fontSize: '1.2rem'}}></i> },
+    { value: 'pharmaceutical', label: 'أدوية ومستحضرات', icon: <i className="fas fa-vial mb-1 d-block" style={{fontSize: '1.2rem'}}></i> },
+    { value: 'laboratory', label: 'مختبر الأسنان', icon: <i className="fas fa-microscope mb-1 d-block" style={{fontSize: '1.2rem'}}></i> },
+    { value: 'sterilization', label: 'مواد تعقيم', icon: <i className="fas fa-pump-soap mb-1 d-block" style={{fontSize: '1.2rem'}}></i> },
+    { value: 'office_supplies', label: 'مستلزمات مكتبية', icon: <i className="fas fa-file-alt mb-1 d-block" style={{fontSize: '1.2rem'}}></i> },
+    { value: 'other', label: 'أخرى', icon: <i className="fas fa-box mb-1 d-block" style={{fontSize: '1.2rem'}}></i> }
   ];
 
   // طرق الدفع المتاحة
   const paymentMethods = [
-    { value: 'cash', label: 'نقداً', icon: '💰' },
-    { value: 'bank_transfer', label: 'تحويل بنكي', icon: '🏦' },
-    { value: 'check', label: 'شيك', icon: '🧾' },
-    { value: 'credit_card', label: 'بطاقة ائتمان', icon: '💳' },
-    { value: 'other', label: 'أخرى', icon: '⋯' }
+    { value: 'cash', label: 'نقداً', icon: <i className="fas fa-money-bill-wave me-2"></i> },
+    { value: 'bank_transfer', label: 'تحويل بنكي', icon: <i className="fas fa-university me-2"></i> },
+    { value: 'check', label: 'شيك', icon: <i className="fas fa-money-check-alt me-2"></i> },
+    { value: 'credit_card', label: 'بطاقة ائتمان', icon: <i className="fas fa-credit-card me-2"></i> },
+    { value: 'other', label: 'أخرى', icon: <i className="fas fa-ellipsis-h me-2"></i> }
   ];
 
   // إيموجيات للبطاقات الإحصائية
   const statIcons = {
-    activeSuppliers: '✅',
-    dentalMaterials: '💊',
-    dentalEquipment: '🦷',
-    debtors: '💰',
-    totalPurchases: '🛒',
-    totalDebts: '💸',
-    creditors: '💵',
-    totalSuppliers: '🚚'
+    activeSuppliers: <i className="fas fa-check-circle"></i>,
+    dentalMaterials: <i className="fas fa-pills"></i>,
+    dentalEquipment: <i className="fas fa-tooth"></i>,
+    debtors: <i className="fas fa-hand-holding-usd"></i>,
+    totalPurchases: <i className="fas fa-shopping-cart"></i>,
+    totalDebts: <i className="fas fa-file-invoice-dollar"></i>,
+    creditors: <i className="fas fa-money-bill-alt"></i>,
+    totalSuppliers: <i className="fas fa-truck"></i>
   };
 
   const loadSettings = async () => {
@@ -290,9 +290,9 @@ const Suppliers = () => {
 
   const getBalanceStatus = (balance) => {
     const bal = balance || 0;
-    if (bal > 0) return { text: 'غير خالص', class: 'danger', icon: '⚠️' };
-    if (bal < 0) return { text: 'لدينا رصيد', class: 'success', icon: '✅' };
-    return { text: 'خالص', class: 'secondary', icon: '✓' };
+    if (bal > 0) return { text: 'غير خالص', class: 'danger', icon: <i className="fas fa-exclamation-triangle"></i> };
+    if (bal < 0) return { text: 'لدينا رصيد', class: 'success', icon: <i className="fas fa-check-circle"></i> };
+    return { text: 'خالص', class: 'secondary', icon: <i className="fas fa-check"></i> };
   };
 
   const getSupplierTypeLabel = (type) => {
@@ -302,7 +302,7 @@ const Suppliers = () => {
 
   const getSupplierTypeIcon = (type) => {
     const found = supplierTypes.find(t => t.value === type);
-    return found ? found.icon : '📦';
+    return found ? found.icon : <i className="fas fa-box"></i>;
   };
 
   const getSupplierTypeColor = (type) => {
@@ -630,14 +630,14 @@ const Suppliers = () => {
     <div className="page-container">
       <div className="page-header">
         <div>
-          <h1><span className="me-2">🚚</span>إدارة موردي العيادة</h1>
+          <h1><i className="fas fa-truck me-2"></i>إدارة موردي العيادة</h1>
           <p>إدارة موردي المواد والأجهزة الطبية للعيادة</p>
         </div>
         <button 
           className="btn btn-primary"
           onClick={() => setShowModal(true)}
         >
-          <span className="me-2">➕</span>
+          <i className="fas fa-plus me-2"></i>
           إضافة مورد جديد
         </button>
       </div>
