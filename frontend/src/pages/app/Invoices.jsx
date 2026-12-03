@@ -2,14 +2,15 @@ import { useNavigate } from 'react-router';
 import { FilePlus2 } from 'lucide-react';
 import { useList } from '../../lib/hooks';
 import { useI18n } from '../../lib/i18n';
-import { useAuth } from '../../lib/auth';
+import { useAuth, useDeskBilling } from '../../lib/auth';
 import { patientName, useOrg } from '../../lib/org';
 import { Button, Card, DataTable, Field, Input, PageHeader, Pagination, SearchInput, Select } from '../../components/ui';
 import { InvoiceStatusBadge } from '../../components/tenant';
 
 export default function Invoices() {
   const { t } = useI18n();
-  const { can } = useAuth();
+  // Dental clinics issue invoices from the reception desk only; here they open, print and take payments.
+  const canCreate = useAuth().can('invoices.create') && !useDeskBilling();
   const { money, date } = useOrg();
   const navigate = useNavigate();
   const list = useList('/invoices', { sort: '-issued_at' });
@@ -26,7 +27,7 @@ export default function Invoices() {
 
   return (
     <>
-      <PageHeader title={t('tnav_invoices')} actions={can('invoices.create') && <Button icon={FilePlus2} onClick={() => navigate('/app/invoices/new')}>{t('invoice_new')}</Button>} />
+      <PageHeader title={t('tnav_invoices')} actions={canCreate && <Button icon={FilePlus2} onClick={() => navigate('/app/invoices/new')}>{t('invoice_new')}</Button>} />
       <Card>
         <div className="mb-4 grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-end">
           <SearchInput placeholder={t('search_number')} value={list.params.search} onChange={(v) => list.setParam('search', v)} />

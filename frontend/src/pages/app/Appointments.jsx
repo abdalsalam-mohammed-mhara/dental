@@ -4,7 +4,7 @@ import { CalendarClock, CalendarPlus, Check, ChevronLeft, ChevronRight, CircleSl
 import { api } from '../../lib/api';
 import { useResource } from '../../lib/hooks';
 import { useI18n } from '../../lib/i18n';
-import { useAuth } from '../../lib/auth';
+import { useAuth, useDeskBilling } from '../../lib/auth';
 import { patientName, shiftDay, useOrg } from '../../lib/org';
 import { Button, Card, EmptyState, ErrorState, Field, Input, LoadingBlock, Modal, PageHeader, Select, cx, useToast } from '../../components/ui';
 import { AppointmentStatusBadge } from '../../components/tenant';
@@ -31,6 +31,7 @@ const STATUSES = ['scheduled', 'confirmed', 'arrived', 'in_progress', 'completed
 export default function Appointments() {
   const { t, dir } = useI18n();
   const { can } = useAuth();
+  const desk = useDeskBilling();
   const toast = useToast();
   const navigate = useNavigate();
   const { ymd, time, dayLabel } = useOrg();
@@ -154,7 +155,7 @@ export default function Appointments() {
                       <Button size="sm" variant="ghost" icon={CalendarClock} onClick={() => setEditing(a)}>{t('appt_reschedule')}</Button>
                     )}
                     {can('invoices.create') && ['arrived', 'in_progress', 'completed'].includes(a.status) && (
-                      <Button size="sm" variant="ghost" icon={FilePlus2} onClick={() => navigate(`/app/invoices/new?patient=${a.patient_id}&appointment=${a.id}`)}>{t('invoice_new')}</Button>
+                      <Button size="sm" variant="ghost" icon={FilePlus2} onClick={() => navigate(`/app/${desk ? 'reception' : 'invoices/new'}?patient=${a.patient_id}&appointment=${a.id}`)}>{t('invoice_new')}</Button>
                     )}
                     {released && <CircleSlash className="h-4 w-4 text-slate-300" />}
                   </div>

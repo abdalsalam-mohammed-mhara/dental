@@ -8,8 +8,11 @@ use App\Models\CashAccount;
 use App\Models\CashMovement;
 use App\Models\Expense;
 use App\Models\Payment;
+use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\CommissionPayoutService;
 use App\Services\CommissionService;
+use App\Services\DetailReportService;
 use App\Services\FinanceService;
 use App\Services\ReportService;
 use App\Support\Tenancy\TenantContext;
@@ -206,6 +209,60 @@ class FinanceController extends Controller
         return response()->json(['data' => $commissions->report($from, $to, $doctorId)]);
     }
 
+    /** Detailed reports as tables: one type, a period and optional filters. */
+    public function details(Request $request, DetailReportService $details): JsonResponse
+    {
+        $this->authorize('reports.financial');
+        $orgId = $this->tenant->id();
+        $data = $request->validate([
+            'type' => ['required', Rule::in(DetailReportService::TYPES)],
+            'from' => ['nullable', 'date'],
+            'to' => ['nullable', 'date', 'after_or_equal:from'],
+            'doctor_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('organization_id', $orgId)],
+            'patient_id' => ['nullable', 'integer', Rule::exists('patients', 'id')->where('organization_id', $orgId)],
+            'service_id' => ['nullable', 'integer', Rule::exists('services', 'id')->where('organization_id', $orgId)],
+            'kind' => ['nullable', Rule::in(['service', 'product'])],
+            'status' => ['nullable', 'string', 'max:20'],
+            'method' => ['nullable', Rule::in(Payment::METHODS)],
+            'category' => ['nullable', 'string', 'max:60'],
+        ]);
+        [$from, $to] = $this->period($data);
+
+        return response()->json(['data' => $details->run($data['type'], $from, $to, $data)]);
+    }
+
+    /** A doctor's commission file for one year: months, invoices, paid and due. */
+    public function doctorFile(Request $request, int $doctor, CommissionPayoutService $payouts): JsonResponse
+    {
+        $user = $request->user();
+        $all = $user->hasPermission('reports.financial');
+        abort_unless($all || ($user->hasPermission('commissions.view_own') && $user->id === $doctor), 403);
+        $data = $request->validate(['year' => ['nullable', 'integer', 'min:2000', 'max:2100']]);
+        $tz = $this->tenant->organization()?->timezone ?: config('app.timezone');
+
+        return response()->json(['data' => $payouts->file($this->doctor($doctor), (int) ($data['year'] ?? CarbonImmutable::now($tz)->year))]);
+    }
+
+    /** Pay a doctor his due of a month (all of it or chosen invoices); saved as an expense. */
+    public function payCommission(Request $request, int $doctor, CommissionPayoutService $payouts): JsonResponse
+    {
+        $this->authorize('expenses.manage');
+        $this->authorize('reports.financial');
+        $orgId = $this->tenant->id();
+        $data = $request->validate([
+            'month' => ['required', 'date_format:Y-m'],
+            'invoice_ids' => ['nullable', 'array', 'max:500'],
+            'invoice_ids.*' => ['integer', 'distinct'],
+            'paid_on' => ['required', 'date', 'before_or_equal:today'],
+            'method' => ['required', Rule::in(Expense::METHODS)],
+            'cash_account_id' => ['nullable', 'integer', Rule::exists('cash_accounts', 'id')->where('organization_id', $orgId)->where('is_active', true)],
+            'reference' => ['nullable', 'string', 'max:100'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        return response()->json(['data' => $payouts->pay($this->doctor($doctor), $data, $request->user())], 201);
+    }
+
     public function report(Request $request): JsonResponse
     {
         $this->authorize('reports.financial');
@@ -234,6 +291,12 @@ class FinanceController extends Controller
     }
 
     // ------------------------------------------------------------------
+
+    /** A staff member of this organization (404 otherwise). */
+    protected function doctor(int $id): User
+    {
+        return User::where('organization_id', $this->tenant->id())->where('user_type', 'staff')->findOrFail($id);
+    }
 
     protected function validatedAccount(Request $request, ?CashAccount $account = null): array
     {

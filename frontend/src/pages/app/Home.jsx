@@ -2,7 +2,7 @@ import { Link } from 'react-router';
 import { Banknote, CalendarCheck, CalendarPlus, FileWarning, UserPlus, UsersRound, Wallet } from 'lucide-react';
 import { useResource } from '../../lib/hooks';
 import { useI18n } from '../../lib/i18n';
-import { useAuth } from '../../lib/auth';
+import { useAuth, useDeskBilling } from '../../lib/auth';
 import { patientName, useOrg } from '../../lib/org';
 import { Card, ErrorState, LoadingBlock, PageHeader } from '../../components/ui';
 import { Kpi, TrendChart } from '../../components/charts';
@@ -12,6 +12,7 @@ import { AppointmentStatusBadge } from '../../components/tenant';
 export default function Home() {
   const { t, fmtNumber, lang } = useI18n();
   const { user, can } = useAuth();
+  const desk = useDeskBilling();
   const { money, time, dayLabel } = useOrg();
   const { data, loading, error, reload } = useResource('/dashboard');
 
@@ -25,7 +26,7 @@ export default function Home() {
   const quick = [
     can('appointments.manage') && { to: '/app/appointments?new=1', icon: CalendarPlus, label: t('quick_book') },
     can('patients.create') && { to: '/app/patients?new=1', icon: UserPlus, label: t('quick_patient') },
-    can('invoices.create') && { to: '/app/invoices/new', icon: Wallet, label: t('quick_invoice') },
+    can('invoices.create') && (desk ? { to: '/app/reception', icon: Wallet, label: t('tnav_reception') } : { to: '/app/invoices/new', icon: Wallet, label: t('quick_invoice') }),
     can('payments.create') && { to: '/app/payments?new=1', icon: Banknote, label: t('quick_payment') },
   ].filter(Boolean);
 

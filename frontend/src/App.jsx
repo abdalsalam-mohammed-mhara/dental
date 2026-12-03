@@ -1,6 +1,6 @@
 import { Suspense, lazy } from 'react';
-import { Navigate, Route, Routes } from 'react-router';
-import { useAuth } from './lib/auth';
+import { Navigate, Route, Routes, useLocation } from 'react-router';
+import { useAuth, useDeskBilling } from './lib/auth';
 import { useI18n } from './lib/i18n';
 import { LoadingBlock } from './components/ui';
 import Login from './pages/Login';
@@ -109,7 +109,7 @@ export default function App() {
           <Route path="patients" element={<Can perm="patients.view"><A.Patients /></Can>} />
           <Route path="patients/:id" element={<Can perm="patients.view"><A.PatientDetail /></Can>} />
           <Route path="invoices" element={<Can perm="invoices.view"><A.Invoices /></Can>} />
-          <Route path="invoices/new" element={<Can perm="invoices.create"><A.InvoiceCreate /></Can>} />
+          <Route path="invoices/new" element={<Can perm="invoices.create"><NewInvoice /></Can>} />
           <Route path="invoices/:id" element={<Can perm="invoices.view"><A.InvoiceDetail /></Can>} />
           <Route path="treatment-plans/:id" element={<Can perm="dental_chart.view"><A.TreatmentPlan /></Can>} />
           <Route path="payments" element={<Can perm="invoices.view"><A.Payments /></Can>} />
@@ -173,4 +173,11 @@ export default function App() {
       </Routes>
     </Suspense>
   );
+}
+
+/** Dental clinics bill at the reception desk only; other organizations keep the invoice form. */
+function NewInvoice() {
+  const desk = useDeskBilling();
+  const { search } = useLocation();
+  return desk ? <Navigate to={`/app/reception${search}`} replace /> : <A.InvoiceCreate />;
 }

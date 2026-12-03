@@ -21,6 +21,8 @@ use Carbon\CarbonImmutable;
  * - Voiding a receipt or an invoice removes its allocations, so the commission disappears with it.
  * - The rate is chosen per case on the invoice (35–70 %). Retail products on the invoice are not
  *   part of the doctor's base and never pay a share.
+ * - A receipt the desk took for the materials only (applies_to = product) pays no share; one taken
+ *   for the treatments only (applies_to = service) is spread over the treatment lines alone.
  */
 class CommissionService
 {
@@ -43,7 +45,7 @@ class CommissionService
             ->where(fn ($q) => $q->where('payment_allocations.created_at', '>=', $start)->orWhere('payments.paid_at', '>=', $start))
             ->where('payment_allocations.created_at', '<=', $end)
             ->where('payments.paid_at', '<=', $end)
-            ->get(['payment_allocations.id', 'payment_allocations.invoice_id', 'payment_allocations.amount', 'payment_allocations.created_at as allocated_at', 'payments.paid_at', 'payments.number as receipt_number']);
+            ->get(['payment_allocations.id', 'payment_allocations.invoice_id', 'payment_allocations.amount', 'payment_allocations.created_at as allocated_at', 'payments.paid_at', 'payments.number as receipt_number', 'payments.applies_to']);
 
         $invoices = Invoice::with(['items:id,invoice_id,kind,service_id,description,total,commission_rate', 'patient:id,first_name,last_name,file_number'])
             ->whereIn('id', $allocations->pluck('invoice_id')->unique())
@@ -57,7 +59,7 @@ class CommissionService
         foreach ($allocations as $a) {
             $invoice = $invoices[$a->invoice_id];
             $doctor = $doctors[$invoice->doctor_id] ?? null;
-            [$base, $commission] = $this->share($invoice, BillingService::cents($a->amount), $serviceRates, $doctor?->commission_rate);
+            [$base, $commission] = $this->share($invoice, BillingService::cents($a->amount), $serviceRates, $doctor?->commission_rate, $a->applies_to);
             $date = CarbonImmutable::parse(max((string) $a->paid_at, (string) $a->allocated_at), 'UTC')->setTimezone($tz)->toDateString();
 
             $d = &$byDoctor[$invoice->doctor_id];
@@ -104,8 +106,27 @@ class CommissionService
      *
      * @return array{int, int}
      */
-    protected function share(Invoice $invoice, int $amount, $serviceRates, $doctorRate): array
+    public function share(Invoice $invoice, int $amount, $serviceRates, $doctorRate, ?string $appliesTo = null): array
     {
+        if ($appliesTo === 'product') {
+            return [0, 0];
+        }
+        if ($appliesTo === 'service') {
+            $services = $invoice->items->where('kind', '!=', 'product');
+            $servicesTotal = $services->sum(fn ($i) => BillingService::cents($i->total));
+            if ($servicesTotal <= 0) {
+                return [0, 0];
+            }
+            $commission = 0;
+            foreach ($services as $item) {
+                $lineBase = intdiv($amount * BillingService::cents($item->total) + intdiv($servicesTotal, 2), $servicesTotal);
+                $rate = $item->commission_rate ?? ($item->service_id ? $serviceRates[$item->service_id] ?? null : null) ?? $doctorRate ?? 0;
+                $commission += intdiv($lineBase * BillingService::cents($rate) + 5000, 10000);
+            }
+
+            return [$amount, $commission];
+        }
+
         $total = BillingService::cents($invoice->total);
         $subtotal = BillingService::cents($invoice->subtotal);
         if ($total <= 0 || $subtotal <= 0) {

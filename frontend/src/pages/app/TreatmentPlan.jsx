@@ -4,7 +4,7 @@ import { ArrowRight, Ban, Check, CheckCircle2, FilePlus2, Pencil, Plus, Printer,
 import { api } from '../../lib/api';
 import { useResource } from '../../lib/hooks';
 import { useI18n } from '../../lib/i18n';
-import { useAuth } from '../../lib/auth';
+import { useAuth, useDeskBilling } from '../../lib/auth';
 import { patientName, useOrg } from '../../lib/org';
 import { Badge, Button, Card, EmptyState, ErrorState, Field, LoadingBlock, Modal, PageHeader, Select, Textarea, useToast } from '../../components/ui';
 import { CONDITIONS, PlanItemStatusBadge, PlanStatusBadge, toothLabel } from '../../components/dental';
@@ -19,6 +19,7 @@ export default function TreatmentPlan() {
   const { id } = useParams();
   const { t } = useI18n();
   const { can } = useAuth();
+  const desk = useDeskBilling();
   const toast = useToast();
   const navigate = useNavigate();
   const { money, date, dateTime } = useOrg();
@@ -73,7 +74,7 @@ export default function TreatmentPlan() {
             {canWrite && !closed && <Button size="sm" icon={Plus} variant={p.status === 'draft' ? 'secondary' : 'primary'} onClick={() => setModal({ type: 'item' })}>{t('plan_item_add')}</Button>}
             {canWrite && p.status === 'draft' && <Button size="sm" icon={CheckCircle2} disabled={!p.items.length} onClick={accept}>{t('plan_accept')}</Button>}
             {can('invoices.create') && unbilled.length > 0 && (
-              <Button size="sm" variant="secondary" icon={FilePlus2} onClick={() => navigate(`/app/invoices/new?patient=${p.patient_id}&procedures=${unbilled.map((i) => i.id).join(',')}`)}>{t('bill_completed')}</Button>
+              <Button size="sm" variant="secondary" icon={FilePlus2} onClick={() => navigate(`/app/${desk ? 'reception' : 'invoices/new'}?patient=${p.patient_id}&procedures=${unbilled.map((i) => i.id).join(',')}`)}>{t('bill_completed')}</Button>
             )}
             <Button size="sm" variant="secondary" icon={Printer} onClick={() => window.print()}>{t('print')}</Button>
             {canWrite && !closed && <Button size="sm" variant="danger-ghost" icon={Ban} onClick={() => setModal({ type: 'cancelPlan' })}>{t('plan_cancel')}</Button>}

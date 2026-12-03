@@ -92,3 +92,12 @@ export function AuthProvider({ children }) {
 }
 
 export const useAuth = () => useContext(AuthContext);
+
+/**
+ * Clinics with the reception desk (dental) issue invoices there only: every other "new invoice"
+ * entry point sends the user to the desk instead.
+ */
+export function useDeskBilling() {
+  const { can, context } = useContext(AuthContext);
+  return can('invoices.create') && (context?.modules || []).includes('dental_chart');
+}

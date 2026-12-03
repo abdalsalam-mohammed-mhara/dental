@@ -39,7 +39,8 @@ class BillingService
 
             $caseRate = isset($data['commission_rate']) && ! empty($data['doctor_id']) ? self::money(self::cents($data['commission_rate'])) : null;
             $lines = $this->withCommissionRates($this->buildLines($data['items'], $patient->id), $data['doctor_id'] ?? null, $caseRate);
-            $lines = $this->spreadServicesDiscount($lines, self::cents($data['services_discount'] ?? 0));
+            $lines = $this->spreadDiscount($lines, self::cents($data['services_discount'] ?? 0), InvoiceItem::KIND_SERVICE);
+            $lines = $this->spreadDiscount($lines, self::cents($data['products_discount'] ?? 0), InvoiceItem::KIND_PRODUCT);
             $subtotal = array_sum(array_column($lines, 'total_cents'));
             $discount = self::cents($data['discount'] ?? 0);
             $tax = self::cents($data['tax'] ?? 0);
@@ -122,6 +123,7 @@ class BillingService
                 'status' => 'valid',
                 'received_by' => $actor->id,
                 'insurance_claim_id' => $data['insurance_claim_id'] ?? null, // internal callers only (InsuranceService)
+                'applies_to' => $data['applies_to'] ?? null, // internal callers only (reception: service | product)
             ])->save();
 
             $invoices = $this->openInvoices($patient, $data['invoice_ids'] ?? null);
@@ -328,19 +330,22 @@ class BillingService
      * to. The row is locked so the same procedure cannot be billed twice concurrently.
      */
     /**
-     * A discount on the services only (reception desk): spread over the service lines in
-     * proportion to their value, so products keep their full price and the doctor's share is
-     * worked out on what the services really earned.
+     * A discount on one kind of line only (reception desk: services or products), spread over
+     * those lines in proportion to their value. Each kind then keeps its own revenue: the
+     * doctor's share is worked out on what the services earned, and product profit on what the
+     * products were really sold for.
      */
-    protected function spreadServicesDiscount(array $lines, int $discount): array
+    protected function spreadDiscount(array $lines, int $discount, string $kind): array
     {
         if ($discount <= 0) {
             return $lines;
         }
-        $services = array_keys(array_filter($lines, fn ($l) => $l['kind'] === InvoiceItem::KIND_SERVICE && $l['total_cents'] > 0));
+        $services = array_keys(array_filter($lines, fn ($l) => $l['kind'] === $kind && $l['total_cents'] > 0));
         $base = array_sum(array_map(fn ($k) => $lines[$k]['total_cents'], $services));
         if ($discount > $base) {
-            throw ValidationException::withMessages(['services_discount' => 'خصم الخدمات أكبر من قيمة الخدمات ('.self::money($base).').']);
+            $field = $kind === InvoiceItem::KIND_PRODUCT ? 'products_discount' : 'services_discount';
+            $label = $kind === InvoiceItem::KIND_PRODUCT ? 'خصم المواد أكبر من قيمة المواد' : 'خصم الخدمات أكبر من قيمة الخدمات';
+            throw ValidationException::withMessages([$field => $label.' ('.self::money($base).').']);
         }
         $shares = array_map(fn ($k) => intdiv($discount * $lines[$k]['total_cents'], $base), $services);
         $left = $discount - array_sum($shares);

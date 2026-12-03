@@ -12,6 +12,8 @@ class Payment extends Model
 {
     use BelongsToBranch, BelongsToOrganization;
 
+    public const APPLIES_TO = ['service', 'product'];
+
     public const METHODS = ['cash', 'card', 'bank_transfer', 'cheque', 'insurance', 'other'];
 
     protected $fillable = ['branch_id', 'patient_id', 'amount', 'method', 'cash_account_id', 'reference', 'paid_at', 'notes'];

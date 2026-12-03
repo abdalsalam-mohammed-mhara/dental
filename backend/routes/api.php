@@ -169,6 +169,9 @@ Route::prefix('v1')->group(function () {
 
                 Route::get('reports/financial', [Tenant\FinanceController::class, 'report']);
                 Route::get('reports/commissions', [Tenant\FinanceController::class, 'commissions']);
+                Route::get('reports/details', [Tenant\FinanceController::class, 'details']);
+                Route::get('commissions/doctors/{doctor}', [Tenant\FinanceController::class, 'doctorFile'])->whereNumber('doctor');
+                Route::post('commissions/doctors/{doctor}/payouts', [Tenant\FinanceController::class, 'payCommission'])->whereNumber('doctor');
             });
 
             // Readable from the expense form too (finance); permissions decide who sees it.

@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Banknote, Download, FileText, Package, Printer, Receipt, Scale, Stethoscope, TrendingUp, Wallet } from 'lucide-react';
+import { Banknote, Download, FileText, Package, Percent, Printer, Receipt, Scale, Stethoscope, TrendingUp, Wallet } from 'lucide-react';
 import { useResource } from '../../lib/hooks';
 import { useI18n } from '../../lib/i18n';
 import { useOrg } from '../../lib/org';
 import { Kpi, TrendChart, CategoryBars } from '../../components/charts';
-import { Button, Card, ErrorState, Field, Input, LoadingBlock, PageHeader, Select } from '../../components/ui';
+import { Button, Card, ErrorState, Field, Input, LoadingBlock, PageHeader, Select, Tabs } from '../../components/ui';
+import ReportDetails from './ReportDetails';
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -33,7 +34,8 @@ export default function Reports() {
   const today = ymd();
   const [preset, setPreset] = useState('this_month');
   const [range, setRange] = useState(() => presetRange('this_month', today));
-  const res = useResource('/reports/financial', range);
+  const [view, setView] = useState('summary');
+  const res = useResource(view === 'summary' ? '/reports/financial' : null, range);
   const r = res.data?.data;
 
   const choose = (p) => {
@@ -56,6 +58,10 @@ export default function Reports() {
       [t('r_services_revenue'), r.summary.services_revenue],
       [t('r_products_revenue'), r.summary.products_revenue],
       [t('r_products_cost'), r.summary.products_cost],
+      [t('r_services_discounts'), r.summary.services_discounts],
+      [t('r_services_collected'), r.summary.services_collected],
+      [t('r_products_discounts'), r.summary.products_discounts],
+      [t('r_products_collected'), r.summary.products_collected],
       [t('r_products_profit'), r.summary.products_profit],
       [t('r_outstanding'), r.outstanding.total, t('r_invoices_n', { n: r.outstanding.invoice_count })],
       [],
@@ -95,7 +101,7 @@ export default function Reports() {
     <>
       <PageHeader
         title={t('tnav_reports')}
-        subtitle={r ? `${t('from')} ${day(r.period.from)} ${t('to')} ${day(r.period.to)}` : null}
+        subtitle={view === 'details' ? `${t('from')} ${day(range.from)} ${t('to')} ${day(range.to)}` : r ? `${t('from')} ${day(r.period.from)} ${t('to')} ${day(r.period.to)}` : null}
         actions={
           <div className="flex flex-wrap items-end gap-2 print:hidden">
             <Field label={t('report_period')}>
@@ -112,12 +118,15 @@ export default function Reports() {
                 <Field label={t('to')}><Input type="date" dir="ltr" className="h-9 w-36" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} /></Field>
               </>
             )}
-            <Button variant="secondary" icon={Download} disabled={!r} onClick={exportCsv}>{t('export_csv')}</Button>
-            <Button variant="secondary" icon={Printer} disabled={!r} onClick={() => window.print()}>{t('print')}</Button>
+            {view === 'summary' && <Button variant="secondary" icon={Download} disabled={!r} onClick={exportCsv}>{t('export_csv')}</Button>}
+            <Button variant="secondary" icon={Printer} disabled={view === 'summary' && !r} onClick={() => window.print()}>{t('print')}</Button>
           </div>
         }
       />
-      {res.error ? <ErrorState error={res.error} onRetry={res.reload} /> : !r ? <LoadingBlock /> : (
+      <div className="print:hidden">
+        <Tabs value={view} onChange={setView} tabs={[{ value: 'summary', label: t('rd_summary_tab') }, { value: 'details', label: t('rd_details_tab') }]} />
+      </div>
+      {view === 'details' ? <ReportDetails range={range} /> : res.error ? <ErrorState error={res.error} onRetry={res.reload} /> : !r ? <LoadingBlock /> : (
         <div className={res.loading ? 'opacity-60 transition-opacity' : ''}>
           <div className="stagger mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Kpi icon={FileText} label={t('r_invoiced')} value={money(r.summary.invoiced)} sub={`${t('r_invoices_n', { n: r.summary.invoice_count })} · ${t('r_discounts')}: ${money(r.summary.discounts)}`} />
@@ -130,7 +139,13 @@ export default function Reports() {
           {/* Services and retail products are never mixed: products pay no doctor share. */}
           <div className="stagger mb-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Kpi icon={Stethoscope} label={t('r_services_revenue')} value={money(r.summary.services_revenue)} sub={t('r_services_revenue_hint')} />
+            <Kpi icon={Percent} label={t('r_services_discounts')} value={money(r.summary.services_discounts)} sub={t('r_kind_discounts_hint')} tone="rose" />
+            <Kpi icon={Banknote} label={t('r_services_collected')} value={money(r.summary.services_collected)} sub={t('r_kind_collected_hint')} tone="sky" />
+          </div>
+          <div className="stagger mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Kpi icon={Package} label={t('r_products_revenue')} value={money(r.summary.products_revenue)} sub={`${t('r_products_cost')}: ${money(r.summary.products_cost)}`} tone="amber" />
+            <Kpi icon={Percent} label={t('r_products_discounts')} value={money(r.summary.products_discounts)} sub={t('r_kind_discounts_hint')} tone="rose" />
+            <Kpi icon={Banknote} label={t('r_products_collected')} value={money(r.summary.products_collected)} sub={t('r_kind_collected_hint')} tone="amber" />
             <Kpi icon={TrendingUp} label={t('r_products_profit')} value={money(r.summary.products_profit)} sub={t('r_products_profit_hint')} tone="sky" />
           </div>
 

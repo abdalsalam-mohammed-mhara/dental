@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router';
 import {
   Banknote, Bell, CalendarDays, CalendarPlus, CheckCircle2, ClipboardList, Clock, CreditCard, Eraser, FileCheck2, Landmark, Minus, Package,
   Percent, Plus, Search, ShieldCheck, Stethoscope, Trash2, UserPlus, UserRound, Wallet, X,
@@ -23,6 +23,7 @@ const METHODS = [
   { code: 'cheque', icon: FileCheck2, label: 'pm_cheque' },
   { code: 'insurance', icon: ShieldCheck, label: 'pm_insurance' },
 ];
+const ACCOUNT_METHODS = ['card', 'bank_transfer', 'cheque'];
 const cents = (v) => Math.round((Number(v) || 0) * 100);
 const ageOf = (dob) => {
   if (!dob) return null;
@@ -72,6 +73,7 @@ export default function Reception() {
   const { money, ymd, date } = useOrg();
   const toast = useToast();
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
   const modules = context?.modules || [];
   const canInsurance = can('insurance.manage') && modules.includes('insurance');
   const canPay = can('payments.create');
@@ -94,10 +96,13 @@ export default function Reception() {
   const [treatedOn, setTreatedOn] = useState('');
   const [lines, setLines] = useState([]);
   const [discount, setDiscount] = useState('');
+  const [pDiscount, setPDiscount] = useState('');
   const [coverage, setCoverage] = useState('');
   const [policyId, setPolicyId] = useState('');
   const [method, setMethod] = useState('cash');
+  const [restMethod, setRestMethod] = useState('cash');
   const [paid, setPaid] = useState('');
+  const [paidP, setPaidP] = useState('');
   const [accountId, setAccountId] = useState('');
   const [followDate, setFollowDate] = useState('');
   const [followTime, setFollowTime] = useState('09:00');
@@ -123,14 +128,43 @@ export default function Reception() {
   const servicesC = lines.filter((l) => l.kind !== 'product').reduce((s, l) => s + lineCents(l), 0);
   const productsC = lines.filter((l) => l.kind === 'product').reduce((s, l) => s + lineCents(l), 0);
   const subtotalC = servicesC + productsC;
+  // Treatments and materials keep their own discount and their own payment, so the reports can
+  // follow services income and materials income/profit apart (one receipt each).
   const discountC = cents(discount);
+  const pDiscountC = cents(pDiscount);
   const discountTooBig = discountC > servicesC;
-  const finalC = subtotalC - Math.min(discountC, servicesC);
-  const coverageC = canInsurance && policyId ? Math.round((finalC * (Number(coverage) || 0)) / 100) : 0;
-  const maxPaidC = Math.max(finalC - coverageC, 0);
+  const pDiscountTooBig = pDiscountC > productsC;
+  const servicesNetC = servicesC - Math.min(discountC, servicesC);
+  const productsNetC = productsC - Math.min(pDiscountC, productsC);
+  const finalC = servicesNetC + productsNetC;
+  // Insurance is a payment choice: picking it shows the policy, then how the patient pays the rest.
+  const insurance = canInsurance && method === 'insurance';
+  const payMethod = insurance ? restMethod : method;
+  // The cash box / bank account only matters for card, transfer and cheque.
+  const needsAccount = ACCOUNT_METHODS.includes(payMethod);
+  // Insurance covers the treatments, not the materials.
+  const coverageC = insurance && policyId ? Math.round((servicesNetC * (Number(coverage) || 0)) / 100) : 0;
+  const maxPaidC = Math.max(servicesNetC - coverageC, 0);
+  const maxPaidPC = productsNetC;
   const paidC = Math.min(cents(paid), maxPaidC);
-  const remainingC = maxPaidC - paidC;
+  const paidPC = Math.min(cents(paidP), maxPaidPC);
+  const remainingSC = maxPaidC - paidC;
+  const remainingPC = maxPaidPC - paidPC;
 
+  // Never more than what is left to pay after the discount and the insurance part.
+  const capped = (v, maxC) => (v === '' || cents(v) <= maxC ? v : String(maxC / 100));
+  const pickMethod = (code) => {
+    setMethod(code);
+    if (code !== 'insurance') {
+      setPolicyId('');
+      setCoverage('');
+    }
+    if (!ACCOUNT_METHODS.includes(code === 'insurance' ? restMethod : code)) setAccountId('');
+  };
+  const pickRestMethod = (code) => {
+    setRestMethod(code);
+    if (!ACCOUNT_METHODS.includes(code)) setAccountId('');
+  };
   const clearErr = (k) => setErrors((e) => ({ ...e, [k]: undefined }));
   const addService = (s) => {
     clearErr('items');
@@ -147,7 +181,12 @@ export default function Reception() {
       toast.error(t('rc_out_of_stock', { name: p.name, n: Number(p.quantity) }));
       return;
     }
-    setLines((ls) => (found ? ls.map((l) => (l === found ? { ...l, qty: String(next) } : l)) : [...ls, { key: `i${p.id}`, kind: 'product', ref: p, qty: '1' }]));
+    // Merge with the latest list (fast double clicks), never above the branch stock.
+    setLines((ls) => {
+      const cur = ls.find((l) => l.kind === 'product' && l.ref.id === p.id);
+      if (!cur) return [...ls, { key: `i${p.id}`, kind: 'product', ref: p, qty: '1' }];
+      return ls.map((l) => (l === cur ? { ...l, qty: String(Math.min((Number(l.qty) || 0) + 1, Number(p.quantity))) } : l));
+    });
   };
   const setLine = (key, patch) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const stepQty = (l, d) => {
@@ -178,6 +217,8 @@ export default function Reception() {
   const reset = () => {
     setLines([]);
     setDiscount('');
+    setPDiscount('');
+    setPaidP('');
     setCoverage('');
     setPolicyId('');
     setPaid('');
@@ -188,8 +229,8 @@ export default function Reception() {
   };
 
   /** Bring a doctor notice (finished visit / completed procedure) into the visit. */
-  const loadNotice = (n) => {
-    if (!patient || patient.id !== n.patient.id) pickPatient(n.patient);
+  const loadNotice = (n, keepPatient = false) => {
+    if (!keepPatient && (!patient || patient.id !== n.patient.id)) pickPatient(n.patient);
     if (n.doctor) setDoctor((doctors.data?.data || []).find((d) => d.id === n.doctor.id) || n.doctor);
     if (n.type === 'visit') {
       setAppointmentId(n.appointment_id);
@@ -201,6 +242,25 @@ export default function Reception() {
     }
     setModal(null);
   };
+
+  // Opened from an appointment, a patient file or a treatment plan (?patient=&appointment=&procedures=):
+  // bring that visit / those procedures in once the notices and the catalog are loaded.
+  const preload = useRef(params.get('patient') ? Object.fromEntries(params) : null);
+  useEffect(() => {
+    const p = preload.current;
+    if (!p || !notices.data || !catalog.data) return;
+    preload.current = null;
+    setParams({}, { replace: true });
+    const procs = (p.procedures || '').split(',').filter(Boolean).map(Number);
+    const hits = notices.data.data.filter((n) => String(n.patient.id) === p.patient
+      && ((p.appointment && String(n.appointment_id) === p.appointment) || (n.procedure && procs.includes(n.procedure.id))));
+    if (hits.length) {
+      pickPatient(hits[0].patient);
+      hits.forEach((n) => loadNotice(n, true));
+    } else {
+      api.get(`/patients/${p.patient}`).then((r) => pickPatient(r.data)).catch(() => {});
+    }
+  }, [notices.data, catalog.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const submit = async () => {
     const e = {};
@@ -227,11 +287,13 @@ export default function Reception() {
           ? { service_id: l.ref.id, quantity: l.qty || 1, tooth_number: l.tooth || null }
           : l.kind === 'product' ? { inventory_item_id: l.ref.id, quantity: l.qty || 1 } : { treatment_plan_item_id: l.ref.id })),
         services_discount: discount || 0,
-        coverage_percent: canInsurance && policyId ? Number(coverage) || 0 : 0,
-        patient_insurance_id: canInsurance && policyId ? Number(policyId) : null,
-        method,
-        cash_account_id: accountId ? Number(accountId) : null,
-        paid: canPay ? paidC / 100 : 0,
+        products_discount: productsC ? pDiscount || 0 : 0,
+        coverage_percent: insurance && policyId ? Number(coverage) || 0 : 0,
+        patient_insurance_id: insurance && policyId ? Number(policyId) : null,
+        method: payMethod,
+        cash_account_id: needsAccount && accountId ? Number(accountId) : null,
+        paid_services: canPay ? paidC / 100 : 0,
+        paid_products: canPay && productsC ? paidPC / 100 : 0,
         follow_up_at: canBook && followDate ? `${followDate} ${followTime || '09:00'}` : null,
         instructions: instructions || null,
       });
@@ -437,73 +499,103 @@ export default function Reception() {
             ) : <p className="px-3 py-6 text-center text-sm text-slate-500">{errors.items || t('rc_cart_empty')}</p>}
           </div>
 
-          {/* Totals */}
-          <div className="space-y-2 rounded-xl bg-slate-50 p-3">
-            <Row label={t('rc_services_total')}>{money(servicesC / 100)}</Row>
-            <Row label={t('rc_materials_total')}>{money(productsC / 100)}</Row>
+          {/* Totals: treatments and materials apart */}
+          <div className="space-y-3 rounded-xl bg-slate-50 p-3">
+            <div className="space-y-2 rounded-lg bg-white p-3 ring-1 ring-sky-100">
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-sky-700"><Stethoscope className="h-3.5 w-3.5" />{t('rc_treatments')}</p>
+              <Row label={t('rc_services_total')}>{money(servicesC / 100)}</Row>
+              <Field label={t('rc_services_discount')} error={errors.services_discount || (discountTooBig ? t('rc_discount_too_big', { max: money(servicesC / 100) }) : null)}>
+                <Input type="number" min="0" step="0.01" dir="ltr" value={discount} invalid={discountTooBig} onChange={(e) => { setDiscount(e.target.value); clearErr('services_discount'); }} placeholder="0" />
+              </Field>
+              <Row label={t('rc_services_net')} strong>{money(servicesNetC / 100)}</Row>
+            </div>
+            {productsC > 0 && (
+              <div className="space-y-2 rounded-lg bg-white p-3 ring-1 ring-amber-100 animate-pop">
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-700"><Package className="h-3.5 w-3.5" />{t('rc_materials')}</p>
+                <Row label={t('rc_materials_total')}>{money(productsC / 100)}</Row>
+                <Field label={t('rc_products_discount')} error={errors.products_discount || (pDiscountTooBig ? t('rc_discount_too_big', { max: money(productsC / 100) }) : null)}>
+                  <Input type="number" min="0" step="0.01" dir="ltr" value={pDiscount} invalid={pDiscountTooBig} onChange={(e) => { setPDiscount(e.target.value); clearErr('products_discount'); }} placeholder="0" />
+                </Field>
+                <Row label={t('rc_products_net')} strong>{money(productsNetC / 100)}</Row>
+              </div>
+            )}
             <Row label={t('rc_subtotal')}>{money(subtotalC / 100)}</Row>
-            <Field label={t('rc_services_discount')} error={errors.services_discount || (discountTooBig ? t('rc_services_discount') + ' > ' + money(servicesC / 100) : null)}>
-              <Input type="number" min="0" step="0.01" dir="ltr" value={discount} invalid={discountTooBig} onChange={(e) => { setDiscount(e.target.value); clearErr('services_discount'); }} placeholder="0" />
-            </Field>
-            <Row label={t('rc_after_discount')}>{money(finalC / 100)}</Row>
             <div className="flex items-center justify-between rounded-lg bg-emerald-50 px-3 py-2 ring-1 ring-emerald-200">
               <span className="font-semibold text-emerald-800">{t('rc_final_total')}</span>
               <b className="num text-lg text-emerald-700">{money(finalC / 100)}</b>
             </div>
           </div>
 
-          {/* Insurance */}
-          {canInsurance && patient && (
-            <div className="space-y-2">
-              {validPolicies.length ? (
-                <>
-                  <Field label={t('rc_policy')} error={errors.patient_insurance_id}>
-                    <Select value={policyId} onChange={(e) => pickPolicy(e.target.value)}>
-                      <option value="">—</option>
-                      {validPolicies.map((p) => <option key={p.id} value={p.id}>{p.company?.name} · {p.member_number}</option>)}
-                    </Select>
-                  </Field>
-                  {policyId && (
-                    <Field label={t('rc_coverage')} error={errors.coverage_percent}>
-                      <div className="flex items-center gap-2">
-                        <Input type="number" min="0" max="100" step="1" dir="ltr" value={coverage} onChange={(e) => setCoverage(e.target.value)} />
-                        <span className="text-slate-500">%</span>
-                      </div>
-                    </Field>
-                  )}
-                  {coverageC > 0 && <Row label={t('rc_insurance_part')} className="rounded-lg bg-sky-50 px-3 py-1.5">{money(coverageC / 100)}</Row>}
-                </>
-              ) : <p className="text-xs text-slate-500"><ShieldCheck className="me-1 inline h-3.5 w-3.5" />{t('rc_no_policy')}</p>}
-            </div>
-          )}
-
-          {/* Payment */}
-          {canPay && (
+          {/* Payment: method first; insurance opens the policy, then the method of the rest */}
+          {(canPay || canInsurance) && (
             <div className="space-y-2">
               <p className="text-sm font-medium text-slate-700">{t('rc_method')} <span className="text-rose-500">*</span></p>
-              <div className="grid grid-cols-5 gap-1.5">
-                {METHODS.map((m) => (
-                  <button key={m.code} type="button" onClick={() => setMethod(m.code)}
-                    className={cx('flex flex-col items-center gap-1 rounded-lg px-1 py-2 text-xs font-medium ring-1 transition', method === m.code ? 'bg-brand-gradient text-white ring-brand-500 shadow' : 'bg-white text-slate-600 ring-slate-200 hover:ring-brand-300')}>
-                    <m.icon className="h-4 w-4" />{t(m.label)}
-                  </button>
-                ))}
-              </div>
-              {(accounts.data?.data || []).length > 0 && (
-                <Field label={t('rc_account')}>
+              <MethodGrid methods={METHODS.filter((m) => (m.code === 'insurance' ? canInsurance : canPay))} value={method} onPick={pickMethod} />
+
+              {insurance && (
+                <div className="space-y-2 rounded-xl bg-sky-50/60 p-3 ring-1 ring-sky-200 animate-pop">
+                  {!patient ? <p className="text-xs text-slate-500">{t('rc_need_patient')}</p> : validPolicies.length ? (
+                    <>
+                      <Field label={t('rc_policy')} required error={errors.patient_insurance_id}>
+                        <Select value={policyId} onChange={(e) => pickPolicy(e.target.value)}>
+                          <option value="">—</option>
+                          {validPolicies.map((p) => <option key={p.id} value={p.id}>{p.company?.name} · {p.member_number}</option>)}
+                        </Select>
+                      </Field>
+                      {policyId && (
+                        <Field label={t('rc_coverage')} error={errors.coverage_percent}>
+                          <div className="flex items-center gap-2">
+                            <Input type="number" min="0" max="100" step="1" dir="ltr" value={coverage} onChange={(e) => setCoverage(e.target.value === '' ? '' : String(Math.min(Math.max(Number(e.target.value) || 0, 0), 100)))} />
+                            <span className="text-slate-500">%</span>
+                          </div>
+                        </Field>
+                      )}
+                      {coverageC > 0 && <Row label={t('rc_insurance_part')} className="rounded-lg bg-white px-3 py-1.5">{money(coverageC / 100)}</Row>}
+                      <p className="text-xs text-slate-500">{t('rc_insurance_hint')}</p>
+                    </>
+                  ) : <p className="text-xs text-slate-500"><ShieldCheck className="me-1 inline h-3.5 w-3.5" />{t('rc_no_policy')}</p>}
+                  {canPay && (
+                    <>
+                      <p className="pt-1 text-sm font-medium text-slate-700">{t('rc_rest_method')}</p>
+                      <MethodGrid methods={METHODS.filter((m) => m.code !== 'insurance')} value={restMethod} onPick={pickRestMethod} />
+                    </>
+                  )}
+                </div>
+              )}
+
+              {canPay && needsAccount && (accounts.data?.data || []).length > 0 && (
+                <Field label={t('rc_account')} error={errors.cash_account_id}>
                   <Select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
                     <option value="">—</option>
                     {accounts.data.data.filter((a) => a.is_active !== false).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                   </Select>
                 </Field>
               )}
-              <Field label={t('rc_paid', { max: money(maxPaidC / 100) })} error={errors.paid}>
-                <Input type="number" min="0" max={maxPaidC / 100} step="0.01" dir="ltr" value={paid} onChange={(e) => { setPaid(e.target.value); clearErr('paid'); }} placeholder="0" />
-              </Field>
-              <div className="flex items-center justify-between rounded-lg bg-amber-50 px-3 py-2 ring-1 ring-amber-200">
-                <span className="font-semibold text-amber-800">{t('rc_remaining')}</span>
-                <b className="num text-lg text-amber-700">{money(remainingC / 100)}</b>
-              </div>
+              {canPay && (
+                <>
+                  <Field label={t('rc_paid_services', { max: money(maxPaidC / 100) })} error={errors.paid_services}>
+                    <Input type="number" min="0" max={maxPaidC / 100} step="0.01" dir="ltr" value={paid} disabled={maxPaidC <= 0} onChange={(e) => { setPaid(capped(e.target.value, maxPaidC)); clearErr('paid_services'); }} placeholder="0" />
+                  </Field>
+                  {productsC > 0 && (
+                    <Field label={t('rc_paid_products', { max: money(maxPaidPC / 100) })} error={errors.paid_products}>
+                      <Input type="number" min="0" max={maxPaidPC / 100} step="0.01" dir="ltr" value={paidP} disabled={maxPaidPC <= 0} onChange={(e) => { setPaidP(capped(e.target.value, maxPaidPC)); clearErr('paid_products'); }} placeholder="0" />
+                    </Field>
+                  )}
+                  <div className="space-y-1 rounded-lg bg-amber-50 px-3 py-2 ring-1 ring-amber-200">
+                    {coverageC > 0 && <Row label={t('rc_insurance_part')}>{money(coverageC / 100)}</Row>}
+                    {productsC > 0 && (
+                      <>
+                        <Row label={t('rc_remaining_services')}>{money(remainingSC / 100)}</Row>
+                        <Row label={t('rc_remaining_products')}>{money(remainingPC / 100)}</Row>
+                      </>
+                    )}
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-amber-800">{t('rc_remaining')}</span>
+                      <b className="num text-lg text-amber-700">{money((remainingSC + remainingPC) / 100)}</b>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           )}
 
@@ -522,7 +614,7 @@ export default function Reception() {
             <Textarea className="min-h-[70px]" value={instructions} onChange={(e) => setInstructions(e.target.value)} placeholder={t('rc_instructions_ph')} />
           </Field>
 
-          <Button className="h-11 w-full bg-emerald-600 text-base hover:bg-emerald-700" icon={CheckCircle2} loading={saving} disabled={discountTooBig} onClick={submit}>{t('rc_submit')}</Button>
+          <Button className="h-11 w-full bg-emerald-600 text-base hover:bg-emerald-700" icon={CheckCircle2} loading={saving} disabled={discountTooBig || pDiscountTooBig} onClick={submit}>{t('rc_submit')}</Button>
         </aside>
       </div>
 
@@ -554,6 +646,21 @@ export default function Reception() {
           </ul>
         )}
       </Modal>
+    </div>
+  );
+}
+
+/** Payment method buttons (one row). */
+function MethodGrid({ methods, value, onPick }) {
+  const { t } = useI18n();
+  return (
+    <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${methods.length}, minmax(0, 1fr))` }}>
+      {methods.map((m) => (
+        <button key={m.code} type="button" onClick={() => onPick(m.code)}
+          className={cx('flex flex-col items-center gap-1 rounded-lg px-1 py-2 text-xs font-medium ring-1 transition', value === m.code ? 'bg-brand-gradient text-white ring-brand-500 shadow' : 'bg-white text-slate-600 ring-slate-200 hover:ring-brand-300')}>
+          <m.icon className="h-4 w-4" />{t(m.label)}
+        </button>
+      ))}
     </div>
   );
 }

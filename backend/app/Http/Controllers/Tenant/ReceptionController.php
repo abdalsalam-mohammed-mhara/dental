@@ -25,11 +25,18 @@ use Illuminate\Validation\ValidationException;
 /**
  * Reception desk (dental clinics): one screen where the front desk picks the doctor, the case
  * share, the patient and the treatments/products, then closes the visit in ONE transaction:
- * invoice (+ services discount), optional insurance claim, the patient's payment and an optional
+ * invoice (+ services / materials discounts), optional insurance claim, the patient's payments
+ * (one receipt for treatments, one for materials) and an optional
  * follow-up appointment. Everything runs in the current branch; nothing is half-saved.
  */
 class ReceptionController extends Controller
 {
+    /** How the patient pays at the desk. */
+    public const PATIENT_METHODS = ['cash', 'card', 'bank_transfer', 'cheque'];
+
+    /** Methods that go through a cash box / bank account; cash at the desk has none. */
+    public const ACCOUNT_METHODS = ['card', 'bank_transfer', 'cheque'];
+
     public function __construct(
         protected BillingService $billing,
         protected AppointmentService $appointments,
@@ -135,11 +142,16 @@ class ReceptionController extends Controller
             'items.*.quantity' => ['nullable', 'numeric', 'gt:0', 'max:1000'],
             'items.*.tooth_number' => ['nullable', 'string', 'max:10'],
             'services_discount' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'products_discount' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'coverage_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'patient_insurance_id' => ['nullable', 'required_unless:coverage_percent,null,0', 'integer'],
-            'method' => ['required', Rule::in(Payment::METHODS)],
+            // Insurance is not a way the patient pays: its part becomes a claim, the rest is paid by one of these.
+            'method' => ['required', Rule::in(self::PATIENT_METHODS)],
             'cash_account_id' => ['nullable', 'integer', Rule::exists('cash_accounts', 'id')->where('organization_id', $orgId)->where('is_active', true)],
-            'paid' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            // Money is taken apart for treatments and for materials (one receipt each), so the
+            // reports can follow services income and materials income/profit separately.
+            'paid_services' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'paid_products' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'follow_up_at' => ['nullable', 'date'],
             'instructions' => ['nullable', 'string', 'max:2000'],
         ], [
@@ -182,7 +194,9 @@ class ReceptionController extends Controller
         }
 
         $coverage = (float) ($data['coverage_percent'] ?? 0);
-        $paid = BillingService::cents($data['paid'] ?? 0);
+        $paidServices = BillingService::cents($data['paid_services'] ?? 0);
+        $paidProducts = BillingService::cents($data['paid_products'] ?? 0);
+        $paid = $paidServices + $paidProducts;
         $user = $request->user();
         if ($coverage > 0) {
             $this->authorize('insurance.manage');
@@ -195,7 +209,7 @@ class ReceptionController extends Controller
             $this->authorize('appointments.manage');
         }
 
-        $result = DB::transaction(function () use ($data, $items, $day, $tz, $coverage, $paid, $user) {
+        $result = DB::transaction(function () use ($data, $items, $day, $tz, $coverage, $paidServices, $paidProducts, $user) {
             $invoice = $this->billing->createInvoice([
                 'patient_id' => $data['patient_id'],
                 'doctor_id' => $data['doctor_id'],
@@ -203,38 +217,54 @@ class ReceptionController extends Controller
                 'appointment_id' => $data['appointment_id'] ?? null,
                 'issued_at' => $day->isSameDay(CarbonImmutable::now($tz)) ? now() : $day->setTime(12, 0)->utc(),
                 'services_discount' => $data['services_discount'] ?? 0,
+                'products_discount' => $data['products_discount'] ?? 0,
                 'notes' => $data['instructions'] ?? null,
                 'apply_credit' => true,
                 'items' => $items,
             ], $user);
 
+            $kindTotal = fn (string $kind) => $invoice->items->where('kind', $kind)->sum(fn ($i) => BillingService::cents($i->total));
+            $servicesNet = $kindTotal('service');
+            $productsNet = $kindTotal('product');
+
+            // Insurance covers the treatments, not the materials sold.
             $claim = null;
             if ($coverage > 0) {
                 $policy = PatientInsurance::with('company')->find($data['patient_insurance_id']);
                 if (! $policy || $policy->patient_id !== $invoice->patient_id || ! $policy->company?->is_active) {
                     throw ValidationException::withMessages(['patient_insurance_id' => 'البوليصة ليست لهذا المريض أو شركتها موقوفة.']);
                 }
-                $amount = intdiv(BillingService::cents($invoice->total) * (int) round($coverage * 100) + 5000, 10000);
+                $amount = intdiv($servicesNet * (int) round($coverage * 100) + 5000, 10000);
                 $balance = BillingService::cents($invoice->total) - BillingService::cents($invoice->paid_amount);
                 $amount = min($amount, $balance);
                 if ($amount > 0) {
-                    $claim = $this->insurance->create($invoice, $policy, ['claimed_amount' => BillingService::money($amount), 'notes' => 'نسبة التغطية '.$coverage.'%'], $user);
+                    $claim = $this->insurance->create($invoice, $policy, ['claimed_amount' => BillingService::money($amount), 'notes' => 'نسبة التغطية '.$coverage.'% من العلاجات'], $user);
                 }
+            }
+            $claimed = $claim ? BillingService::cents($claim->claimed_amount) : 0;
+
+            if ($paidServices > max(0, $servicesNet - $claimed)) {
+                throw ValidationException::withMessages(['paid_services' => 'المدفوع للعلاجات أكبر من المستحق عليها ('.BillingService::money(max(0, $servicesNet - $claimed)).').']);
+            }
+            if ($paidProducts > $productsNet) {
+                throw ValidationException::withMessages(['paid_products' => 'المدفوع للمواد أكبر من قيمتها ('.BillingService::money($productsNet).').']);
+            }
+            $invoice->refresh();
+            $due = BillingService::cents($invoice->total) - BillingService::cents($invoice->paid_amount) - $claimed;
+            if ($paidServices + $paidProducts > $due) {
+                // The patient's earlier credit already paid part of this invoice.
+                throw ValidationException::withMessages(['paid_services' => 'المدفوع أكبر من المتبقي على المريض بعد رصيده السابق ('.BillingService::money(max(0, $due)).').']);
             }
 
-            $payment = null;
-            if ($paid > 0) {
-                $invoice->refresh();
-                $max = BillingService::cents($invoice->total) - BillingService::cents($invoice->paid_amount) - ($claim ? BillingService::cents($claim->claimed_amount) : 0);
-                if ($paid > $max) {
-                    throw ValidationException::withMessages(['paid' => 'المدفوع أكبر من المستحق على المريض ('.BillingService::money(max(0, $max)).').']);
-                }
-                $payment = $this->billing->recordPayment([
-                    'patient_id' => $invoice->patient_id, 'amount' => BillingService::money($paid), 'method' => $data['method'],
-                    'cash_account_id' => $data['cash_account_id'] ?? null, 'invoice_ids' => [$invoice->id],
-                    'notes' => 'تحصيل الاستقبال — فاتورة '.$invoice->number,
-                ], $user);
-            }
+            $receipt = fn (int $amount, string $kind, string $label) => $amount > 0 ? $this->billing->recordPayment([
+                'patient_id' => $invoice->patient_id, 'amount' => BillingService::money($amount), 'method' => $data['method'],
+                'cash_account_id' => in_array($data['method'], self::ACCOUNT_METHODS, true) ? ($data['cash_account_id'] ?? null) : null, 'invoice_ids' => [$invoice->id], 'applies_to' => $kind,
+                'notes' => "تحصيل الاستقبال ({$label}) — فاتورة {$invoice->number}",
+            ], $user) : null;
+            $payments = array_values(array_filter([
+                $receipt($paidServices, 'service', 'علاجات'),
+                $receipt($paidProducts, 'product', 'مواد'),
+            ]));
 
             $followUp = null;
             if (! empty($data['follow_up_at'])) {
@@ -244,7 +274,7 @@ class ReceptionController extends Controller
                 ], $user);
             }
 
-            return ['invoice' => $invoice->fresh(['items']), 'payment' => $payment, 'claim' => $claim, 'follow_up' => $followUp];
+            return ['invoice' => $invoice->fresh(['items']), 'payments' => $payments, 'claim' => $claim, 'follow_up' => $followUp];
         });
 
         return response()->json(['data' => $result], 201);

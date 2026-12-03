@@ -249,3 +249,45 @@ Page `/app/reception` (menu "الحجوزات والعلاجات", needs `invoic
 - Toolbar: add patient, book, view bookings, settle debts, doctors' schedule, clear treatments, doctor notices (the "invoice return" button was left out on purpose).
 - The invoice page prints itself when opened with `?print=1`.
 - Demo seeder: the clinic's 59-item treatment price list is added to the demo organization's services.
+
+### Treatments and materials kept apart at the desk
+
+- Checkout takes `services_discount` and `products_discount` (each spread over its own lines) and `paid_services` / `paid_products`: one receipt per kind, tagged `payments.applies_to` = `service` | `product` (migration `2026_12_03_000300`, additive).
+- Insurance coverage applies to the treatments only. Each kind cannot be overpaid; the total cannot exceed what is left after the patient's earlier credit.
+- Commissions: a `product` receipt pays no doctor share; a `service` receipt is spread over the treatment lines only. Untagged receipts keep the old proportional split.
+- Financial report adds `services_discounts`, `services_collected`, `products_discounts`, `products_collected` (untagged receipts are split by the lines of the invoices they paid; unallocated credit counts with services).
+
+### Paying at the desk
+
+- The payment method comes first. **Insurance** opens the patient's policy and coverage (on the treatments only), then a second
+  row for how the patient pays the rest: cash, card, transfer or cheque. `method` sent to `/reception/checkout` is that method;
+  `insurance` itself is refused there.
+- The cash box / bank account field shows only for card, transfer and cheque; a cash receipt at the desk carries no account
+  (the API drops it).
+- Each "paid" field is capped at what is left of that kind after its discount and the insurance part (the API checks it too).
+
+### Invoices are issued at the desk only (dental clinics)
+
+Organizations with the reception desk (`dental_chart` module) have no "new invoice" button on the invoices page: invoices
+open, print and take payments there. The appointment, patient file and treatment plan buttons open the desk with
+`?patient=&appointment=&procedures=` and the desk loads that visit / those procedures. `/app/invoices/new` redirects to the
+desk. Other organization types keep the invoice form. `POST /invoices` stays in the API.
+
+## Doctor commission file and payouts
+
+`GET /commissions/doctors/{id}?year=` (reports.financial, or the doctor himself with commissions.view_own) returns the year
+month by month — the invoice's month in clinic time — with each invoice: total, materials (never counted), treatments, case
+rate, doctor's share, treatments collected, earned (share of the money collected so far), paid, left to pay, and what waits
+for the patient to pay.
+
+`POST /commissions/doctors/{id}/payouts` (expenses.manage + reports.financial) pays a whole month or chosen `invoice_ids`.
+It saves one expense in the category «عمولات الأطباء» and one `commission_payouts` row per invoice (month, amount,
+expense_id). An invoice added to a month later, or money collected later, is paid later in that same month. Voiding the
+expense cancels the payout and the invoices are due again. A doctor row lock stops paying the same invoice twice.
+
+## Detailed reports
+
+`GET /reports/details?type=&from=&to=` (reports.financial) returns table rows and totals for: `invoices`, `lines` (every
+treatment / material billed), `payments`, `doctors`, `patients`, `services`, `products` (cost, profit, margin) and
+`expenses`. Filters: `doctor_id`, `patient_id`, `status`, `kind`, `method`, `category` (each report uses its own). Period at
+most one year; at most 5000 rows. The reports page has a «تقارير تفصيلية» tab with these tables and CSV export.

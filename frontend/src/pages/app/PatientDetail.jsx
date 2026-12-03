@@ -4,7 +4,7 @@ import { Archive, ArrowRight, Banknote, CalendarPlus, FilePlus2, Pencil, Printer
 import { api } from '../../lib/api';
 import { useResource } from '../../lib/hooks';
 import { useI18n } from '../../lib/i18n';
-import { useAuth } from '../../lib/auth';
+import { useAuth, useDeskBilling } from '../../lib/auth';
 import { patientName, useOrg } from '../../lib/org';
 import { Badge, Button, Card, DataTable, DefinitionList, ErrorState, Field, Input, LoadingBlock, PageHeader, Tabs, useToast } from '../../components/ui';
 import { AppointmentStatusBadge, InvoiceStatusBadge, PaymentStatusBadge } from '../../components/tenant';
@@ -23,6 +23,7 @@ export default function PatientDetail() {
   const { id } = useParams();
   const { t } = useI18n();
   const { can, context } = useAuth();
+  const desk = useDeskBilling();
   const toast = useToast();
   const navigate = useNavigate();
   const { date } = useOrg();
@@ -67,7 +68,7 @@ export default function PatientDetail() {
         actions={
           <>
             {can('appointments.manage') && <Button size="sm" icon={CalendarPlus} onClick={() => setModal('book')}>{t('appt_book')}</Button>}
-            {can('invoices.create') && <Button size="sm" variant="secondary" icon={FilePlus2} onClick={() => navigate(`/app/invoices/new?patient=${p.id}`)}>{t('invoice_new')}</Button>}
+            {can('invoices.create') && <Button size="sm" variant="secondary" icon={FilePlus2} onClick={() => navigate(`/app/${desk ? 'reception' : 'invoices/new'}?patient=${p.id}`)}>{t('invoice_new')}</Button>}
             {can('payments.create') && <Button size="sm" variant="secondary" icon={Banknote} onClick={() => setModal('pay')}>{t('payment_new')}</Button>}
             {can('patients.update') && <Button size="sm" variant="ghost" icon={Pencil} onClick={() => setModal('edit')}>{t('edit')}</Button>}
             {can('patients.delete') && <Button size="sm" variant="danger-ghost" icon={Archive} onClick={archive} title={t('patient_archive')} aria-label={t('patient_archive')} />}
