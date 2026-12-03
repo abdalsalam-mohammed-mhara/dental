@@ -36,10 +36,10 @@ export default function InvoiceDetail() {
     <>
       <PageHeader
         back={<Link to="/app/invoices" className="mb-1 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800 print:hidden"><ArrowRight className="h-4 w-4 ltr:rotate-180" />{t('tnav_invoices')}</Link>}
-        title={<span className="flex flex-wrap items-center gap-2">{t('doc_invoice')} <span className="num">{i.number}</span> <InvoiceStatusBadge status={i.status} /></span>}
+        title={<span className="flex flex-wrap items-center gap-2">{t('doc_invoice')} <span className="num">{i.number}</span> <InvoiceStatusBadge status={i.status} invoice={i} /></span>}
         actions={
           <div className="flex flex-wrap gap-2 print:hidden">
-            {!isVoid && Number(i.balance) > 0 && can('payments.create') && <Button icon={Banknote} onClick={() => setModal('pay')}>{t('payment_new')}</Button>}
+            {!isVoid && Number(i.patient_balance) > 0 && can('payments.create') && <Button icon={Banknote} onClick={() => setModal('pay')}>{t('payment_new')}</Button>}
             <Button variant="secondary" icon={Printer} onClick={() => window.print()}>{t('print')}</Button>
             {!isVoid && can('invoices.void') && <Button variant="danger-ghost" icon={Ban} onClick={() => setModal('void')}>{t('invoice_void')}</Button>}
           </div>
@@ -97,7 +97,15 @@ export default function InvoiceDetail() {
             {Number(i.tax) > 0 && <Line label={t('tax')} value={money(i.tax)} />}
             <Line label={t('total')} value={money(i.total)} strong />
             <Line label={t('paid')} value={money(i.paid_amount)} />
-            <Line label={t('remaining')} value={money(i.balance)} strong tone={Number(i.balance) > 0 ? 'text-rose-700' : 'text-emerald-700'} />
+            {/* The insurer's part is not the patient's debt: it is followed in insurance claims. */}
+            {Number(i.insurance_due) > 0 && (
+              <Line
+                label={<span>{t('inv_insurance_part')}{i.active_claim && <span className="num block text-xs text-slate-400">{i.active_claim.company?.name} · {i.active_claim.number}</span>}</span>}
+                value={money(i.insurance_due)}
+                tone="text-sky-700"
+              />
+            )}
+            <Line label={Number(i.insurance_due) > 0 ? t('inv_patient_remaining') : t('remaining')} value={money(i.patient_balance)} strong tone={Number(i.patient_balance) > 0 ? 'text-rose-700' : 'text-emerald-700'} />
           </dl>
         </div>
         {i.notes && <p className="mt-4 border-t border-slate-100 pt-3 text-sm text-slate-600">{i.notes}</p>}

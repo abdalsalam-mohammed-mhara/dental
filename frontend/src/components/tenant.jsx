@@ -13,8 +13,12 @@ export function AppointmentStatusBadge({ status }) {
   return <Badge tone={APPT_TONES[status]}>{t(`as_${status}`)}</Badge>;
 }
 
-export function InvoiceStatusBadge({ status }) {
+export function InvoiceStatusBadge({ status, invoice }) {
   const { t } = useI18n();
+  // The patient paid his part; the rest is an insurance claim still open.
+  if (invoice && ['unpaid', 'partial'].includes(status) && Number(invoice.patient_balance) <= 0 && Number(invoice.insurance_due) > 0) {
+    return <Badge tone="blue">{t('is_waiting_insurance')}</Badge>;
+  }
   const tone = { unpaid: 'red', partial: 'amber', paid: 'green', void: 'slate' }[status];
   return <Badge tone={tone}>{t(`is_${status}`)}</Badge>;
 }

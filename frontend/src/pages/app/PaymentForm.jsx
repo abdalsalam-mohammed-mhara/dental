@@ -38,7 +38,7 @@ export default function PaymentFormModal({ open, patient, invoiceId, onClose, on
   useEffect(() => {
     if (!acc || v.amount !== '') return;
     const due = v.invoice_ids?.length
-      ? open_invoices.filter((i) => v.invoice_ids.includes(i.id)).reduce((s, i) => s + (Number(i.total) - Number(i.paid_amount)), 0)
+      ? open_invoices.filter((i) => v.invoice_ids.includes(i.id)).reduce((s, i) => s + Number(i.patient_balance), 0)
       : Number(acc.outstanding);
     if (due > 0) form.set('amount', due.toFixed(2));
   }, [acc]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -88,7 +88,7 @@ export default function PaymentFormModal({ open, patient, invoiceId, onClose, on
                         key={i.id}
                         checked={v.invoice_ids?.includes(i.id)}
                         onChange={(on) => toggleInvoice(i.id, on)}
-                        label={<span><span className="num">{i.number}</span> · <span className="num">{date(i.issued_at)}</span> · {t('remaining')}: <span className="num">{money(Number(i.total) - Number(i.paid_amount))}</span></span>}
+                        label={<span><span className="num">{i.number}</span> · <span className="num">{date(i.issued_at)}</span> · {t('remaining')}: <span className="num">{money(i.patient_balance)}</span></span>}
                       />
                     ))}
                   </div>

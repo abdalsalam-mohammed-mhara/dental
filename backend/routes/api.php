@@ -206,6 +206,8 @@ Route::prefix('v1')->group(function () {
                 Route::post('insurance-claims/{claim}/submit', [Tenant\InsuranceController::class, 'submit']);
                 Route::post('insurance-claims/{claim}/respond', [Tenant\InsuranceController::class, 'respond']);
                 Route::post('insurance-claims/{claim}/payments', [Tenant\InsuranceController::class, 'pay']);
+                Route::post('insurance-claims/{claim}/settle', [Tenant\InsuranceController::class, 'settle']);
+                Route::post('insurance-claims/{claim}/unsettle', [Tenant\InsuranceController::class, 'unsettle']);
                 Route::post('insurance-claims/{claim}/cancel', [Tenant\InsuranceController::class, 'cancel']);
             });
 

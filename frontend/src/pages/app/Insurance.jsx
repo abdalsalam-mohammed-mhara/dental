@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ArrowRight, Ban, Banknote, Building2, MessageSquareReply, Pencil, Plus, Send } from 'lucide-react';
+import { ArrowRight, Ban, Banknote, Building2, CheckCircle2, MessageSquareReply, Pencil, Plus, Printer, RotateCcw, Send } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useForm, useList, useResource } from '../../lib/hooks';
 import { useI18n } from '../../lib/i18n';
 import { useAuth } from '../../lib/auth';
 import { patientName, useOrg } from '../../lib/org';
 import { ActiveBadge } from '../../components/status';
-import { PatientPicker } from '../../components/tenant';
+import { OrgFooter, OrgLetterhead, PatientPicker } from '../../components/tenant';
 import { Badge, Button, Card, Checkbox, DataTable, EmptyState, ErrorState, Field, Input, LoadingBlock, Modal, PageHeader, Pagination, SearchInput, Select, Textarea, useToast } from '../../components/ui';
 import { VoidModal } from './InvoiceDetail';
 
@@ -19,17 +19,53 @@ export function ClaimStatusBadge({ status }) {
   return <Badge tone={TONES[status]}>{t(`clm_st_${status}`)}</Badge>;
 }
 
+/** Paid / not paid by the insurer (draft, submitted and approved claims). */
+function SettledBadge({ claim }) {
+  const { t } = useI18n();
+  if (claim.settled) return <Badge tone="green">{t('clm_settled')}</Badge>;
+  if (['draft', 'submitted', 'approved'].includes(claim.status)) return <Badge tone="amber">{t('clm_not_settled')}</Badge>;
+  return <span className="text-slate-300">—</span>;
+}
+
 const nullify = (o) => Object.fromEntries(Object.entries(o).map(([k, x]) => [k, x === '' ? null : x]));
 
 // ---------------------------------------------------------------- claims list
 
 export default function InsuranceClaims() {
   const { t } = useI18n();
-  const { money, date } = useOrg();
+  const { money, date, org, day } = useOrg();
   const navigate = useNavigate();
+  const toast = useToast();
   const list = useList('/insurance-claims', { sort: '-created_at' });
   const companies = useResource('/insurance-companies', { all: 1, per_page: 200 });
   const [creating, setCreating] = useState(false);
+  const [statement, setStatement] = useState(null); // every claim matching the filters, for printing
+  const totals = list.raw?.totals;
+
+  // The printed statement holds every claim of the filters, not only the page on screen.
+  const printStatement = async () => {
+    const query = {};
+    const filter = {};
+    Object.entries(list.params).forEach(([k, val]) => {
+      if (k.startsWith('filter.')) filter[k.slice(7)] = val;
+      else if (k !== 'page') query[k] = val;
+    });
+    try {
+      let rows = [];
+      let res;
+      let page = 1;
+      do {
+        res = await api.get('/insurance-claims', { ...query, filter, per_page: 100, page });
+        rows = rows.concat(res.data);
+        page += 1;
+      } while (res.meta && page <= res.meta.last_page && page <= 50);
+      setStatement({ rows, totals: res.totals });
+      setTimeout(() => window.print(), 300);
+    } catch (err) {
+      toast.apiError(err);
+    }
+  };
+  const companyName = (companies.data?.data || []).find((c) => String(c.id) === list.params['filter.insurance_company_id'])?.name;
 
   const columns = [
     { key: 'number', label: t('number'), render: (x) => <span className="num whitespace-nowrap font-medium text-slate-800">{x.number}</span> },
@@ -41,14 +77,17 @@ export default function InsuranceClaims() {
     { key: 'approved_amount', label: t('clm_approved'), className: 'text-end', render: (x) => <span className="num">{x.approved_amount != null ? money(x.approved_amount) : '—'}</span> },
     { key: 'paid', label: t('clm_paid'), className: 'text-end', render: (x) => <span className="num text-emerald-700">{money(x.paid_amount || 0)}</span> },
     { key: 'status', label: t('status'), render: (x) => <ClaimStatusBadge status={x.status} /> },
+    { key: 'settled', label: t('clm_pay_state'), render: (x) => <SettledBadge claim={x} /> },
   ];
 
   return (
     <>
+      <div className="print:hidden">
       <PageHeader
         title={t('tnav_insurance')}
         actions={<>
           <Button variant="secondary" icon={Building2} onClick={() => navigate('/app/insurance/companies')}>{t('ins_companies')}</Button>
+          <Button variant="secondary" icon={Printer} disabled={!list.rows.length} onClick={printStatement}>{t('clm_print_statement')}</Button>
           <Button icon={Plus} onClick={() => setCreating(true)}>{t('clm_new')}</Button>
         </>}
       />
@@ -63,13 +102,73 @@ export default function InsuranceClaims() {
             <option value="">{t('ins_company')}: {t('all')}</option>
             {(companies.data?.data || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </Select>
+          <Select className="sm:w-40" value={list.params.paid ?? ''} onChange={(e) => list.setParam('paid', e.target.value)} aria-label={t('clm_pay_state')}>
+            <option value="">{t('clm_pay_state')}: {t('all')}</option>
+            <option value="0">{t('clm_not_settled')}</option>
+            <option value="1">{t('clm_settled')}</option>
+          </Select>
           <Field label={t('from')} className="sm:w-40"><Input type="date" dir="ltr" value={list.params.from || ''} onChange={(e) => list.setParam('from', e.target.value)} /></Field>
           <Field label={t('to')} className="sm:w-40"><Input type="date" dir="ltr" value={list.params.to || ''} onChange={(e) => list.setParam('to', e.target.value)} /></Field>
         </div>
+        {totals && (
+          <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[[t('rd_rows', { n: totals.count }), null], [t('clm_expected'), totals.expected], [t('clm_paid'), totals.paid], [t('clm_outstanding'), totals.outstanding]].map(([k, val]) => (
+              <div key={k} className="rounded-xl bg-slate-50 px-3 py-2 ring-1 ring-slate-200">
+                <p className="text-xs text-slate-500">{val == null ? '' : k}</p>
+                <p className="num text-base font-bold text-slate-900">{val == null ? k : money(val)}</p>
+              </div>
+            ))}
+          </div>
+        )}
         <DataTable columns={columns} rows={list.rows} loading={list.loading} error={list.error} onRetry={list.reload} sort={list.params.sort} onSort={(s) => list.setParam('sort', s)} onRowClick={(x) => navigate(`/app/insurance/claims/${x.id}`)} />
         <Pagination meta={list.meta} onPage={(p) => list.setParam('page', p)} />
       </Card>
+      </div>
       <NewClaimModal open={creating} onClose={() => setCreating(false)} onSaved={(c) => navigate(`/app/insurance/claims/${c.id}`)} />
+
+      {/* Printed statement: letterhead, filters, every matching claim and the totals. */}
+      {statement && (
+        <div className="hidden print:block">
+          <OrgLetterhead org={org}>
+            <p className="mt-1 text-sm font-semibold text-slate-800">{t('clm_statement_title')}{companyName ? ` — ${companyName}` : ''}</p>
+            <p className="num text-xs text-slate-500">
+              {list.params.from ? `${t('from')} ${day(list.params.from)} ` : ''}{list.params.to ? `${t('to')} ${day(list.params.to)}` : ''}
+              {list.params.paid ? ` · ${t(list.params.paid === '1' ? 'clm_settled' : 'clm_not_settled')}` : ''}
+            </p>
+          </OrgLetterhead>
+          <table className="mt-4 w-full border-collapse text-xs">
+            <thead>
+              <tr className="border-b-2 border-slate-300 text-start">
+                {[t('number'), t('date'), t('ins_company'), t('patient'), t('ins_member_number'), t('invoice'), t('clm_claimed'), t('clm_approved'), t('clm_paid'), t('clm_pay_state')].map((h) => <th key={h} className="px-1.5 py-1.5 text-start">{h}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {statement.rows.map((x) => (
+                <tr key={x.id} className="border-b border-slate-200">
+                  <td className="num px-1.5 py-1">{x.number}</td>
+                  <td className="num px-1.5 py-1">{date(x.created_at)}</td>
+                  <td className="px-1.5 py-1">{x.company?.name}</td>
+                  <td className="px-1.5 py-1">{patientName(x.patient)} <span className="num text-slate-500">{x.patient?.file_number}</span></td>
+                  <td className="num px-1.5 py-1">{x.policy?.member_number || ''}</td>
+                  <td className="num px-1.5 py-1">{x.invoice?.number}</td>
+                  <td className="num px-1.5 py-1">{money(x.claimed_amount)}</td>
+                  <td className="num px-1.5 py-1">{x.approved_amount != null ? money(x.approved_amount) : '—'}</td>
+                  <td className="num px-1.5 py-1">{money(x.paid_amount || 0)}</td>
+                  <td className="px-1.5 py-1">{x.settled ? t('clm_settled') : ['draft', 'submitted', 'approved'].includes(x.status) ? t('clm_not_settled') : t(`clm_st_${x.status}`)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {statement.totals && (
+            <div className="mt-3 flex flex-wrap justify-end gap-6 text-sm">
+              <span>{t('clm_expected')}: <b className="num">{money(statement.totals.expected)}</b></span>
+              <span>{t('clm_paid')}: <b className="num">{money(statement.totals.paid)}</b></span>
+              <span>{t('clm_outstanding')}: <b className="num">{money(statement.totals.outstanding)}</b></span>
+            </div>
+          )}
+          <OrgFooter org={org} />
+        </div>
+      )}
     </>
   );
 }
@@ -147,7 +246,8 @@ export function ClaimPage() {
   const { id } = useParams();
   const { t } = useI18n();
   const { can, context } = useAuth();
-  const { money, date, dateTime } = useOrg();
+  const { money, date, dateTime, org } = useOrg();
+  const toast = useToast();
   const res = useResource(`/insurance-claims/${id}`);
   const c = res.data?.data;
   const [modal, setModal] = useState(null);
@@ -156,6 +256,9 @@ export function ClaimPage() {
   if (!c) return <LoadingBlock />;
   const done = (out) => { res.setData(out); setModal(null); };
   const canPay = c.status === 'approved' && Number(c.payable) > 0 && can('payments.create');
+  // One-step "paid / not paid" for desks that do not follow every insurer step.
+  const canMarkPaid = ['draft', 'submitted', 'approved'].includes(c.status) && !c.settled && can('payments.create') && c.invoice?.status !== 'void';
+  const canMarkUnpaid = Number(c.paid_amount) > 0 && can('payments.void');
   const rows = [
     [t('clm_claimed'), money(c.claimed_amount)],
     [t('clm_approved'), c.approved_amount != null ? money(c.approved_amount) : '—'],
@@ -168,19 +271,23 @@ export function ClaimPage() {
     <>
       <PageHeader
         back={<Link to="/app/insurance" className="mb-1 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800"><ArrowRight className="h-4 w-4 ltr:rotate-180" />{t('tnav_insurance')}</Link>}
-        title={<span className="inline-flex flex-wrap items-center gap-2"><span className="num">{c.number}</span><ClaimStatusBadge status={c.status} /></span>}
-        actions={<div className="flex flex-wrap gap-2">
+        title={<span className="inline-flex flex-wrap items-center gap-2"><span className="num">{c.number}</span><ClaimStatusBadge status={c.status} /><SettledBadge claim={c} /></span>}
+        actions={<div className="flex flex-wrap gap-2 print:hidden">
           {c.status === 'draft' && <Button icon={Send} onClick={() => setModal('submit')}>{t('clm_submit')}</Button>}
           {c.status === 'submitted' && <Button icon={MessageSquareReply} onClick={() => setModal('respond')}>{t('clm_respond')}</Button>}
-          {canPay && <Button icon={Banknote} onClick={() => setModal('pay')}>{t('clm_record_payment')}</Button>}
+          {canMarkPaid && <Button icon={CheckCircle2} className="bg-emerald-600 hover:bg-emerald-700" onClick={() => setModal('settle')}>{t('clm_mark_paid')}</Button>}
+          {canPay && <Button variant="secondary" icon={Banknote} onClick={() => setModal('pay')}>{t('clm_record_payment')}</Button>}
+          {canMarkUnpaid && <Button variant="secondary" icon={RotateCcw} onClick={() => setModal('unsettle')}>{t('clm_mark_unpaid')}</Button>}
+          <Button variant="secondary" icon={Printer} onClick={() => window.print()}>{t('print')}</Button>
           {['draft', 'submitted', 'approved'].includes(c.status) && Number(c.paid_amount) === 0 && <Button variant="danger-ghost" icon={Ban} onClick={() => setModal('cancel')}>{t('clm_cancel')}</Button>}
         </div>}
       />
       {c.status === 'cancelled' && <div className="mb-4 rounded-xl border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-700"><b>{t('clm_st_cancelled')}</b> · <span className="num">{dateTime(c.cancelled_at)}</span> — {c.cancel_reason}</div>}
       {c.invoice?.status === 'void' && <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{t('clm_invoice_void')}</div>}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Card title={t('details')} className="lg:col-span-2">
+      <div className="mb-4 hidden print:block"><OrgLetterhead org={org}><p className="mt-1 text-sm font-semibold">{t('clm_statement_title')} — <span className="num">{c.number}</span></p></OrgLetterhead></div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 print:grid-cols-3">
+        <Card title={t('details')} className="lg:col-span-2 print:col-span-2">
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
             <dt className="text-slate-500">{t('ins_company')}</dt><dd className="font-medium text-slate-900">{c.company?.name}</dd>
             <dt className="text-slate-500">{t('patient')}</dt><dd><Link to={`/app/patients/${c.patient.id}`} className="font-medium text-slate-900 hover:text-brand-700">{patientName(c.patient)}</Link> <span className="num text-slate-500">{c.patient.file_number}</span></dd>
@@ -216,6 +323,9 @@ export function ClaimPage() {
         <p className="mt-3 text-xs text-slate-500">{t('clm_payments_hint')}</p>
       </Card>
 
+      <div className="hidden print:block"><OrgFooter org={org} /></div>
+      <SettleModal open={modal === 'settle'} claim={c} finance={context?.modules?.includes('finance')} onClose={() => setModal(null)} onDone={(out) => { toast.success(t('clm_marked_paid')); done(out); }} />
+      <VoidModal open={modal === 'unsettle'} title={t('clm_mark_unpaid')} hint={t('clm_mark_unpaid_hint')} onClose={() => setModal(null)} onConfirm={async (reason) => { const out = await api.post(`/insurance-claims/${c.id}/unsettle`, { reason }); toast.success(t('clm_marked_unpaid')); done(out); }} />
       <SubmitModal open={modal === 'submit'} claim={c} onClose={() => setModal(null)} onDone={done} />
       <RespondModal open={modal === 'respond'} claim={c} onClose={() => setModal(null)} onDone={done} />
       <PayModal open={modal === 'pay'} claim={c} finance={context?.modules?.includes('finance')} onClose={() => setModal(null)} onDone={done} />
@@ -268,6 +378,43 @@ function RespondModal({ open, claim, onClose, onDone }) {
           <Field label={t('clm_approved')} required hint={t('clm_approved_hint')} error={f.errors.approved_amount}><Input type="number" min="0" step="0.01" dir="ltr" value={f.values.approved_amount ?? ''} onChange={(e) => f.set('approved_amount', e.target.value)} /></Field>
           <Field label={t('clm_reference')} error={f.errors.insurer_reference}><Input dir="ltr" value={f.values.insurer_reference || ''} onChange={(e) => f.set('insurer_reference', e.target.value)} /></Field>
           <Field label={t('notes')} error={f.errors.response_notes}><Input value={f.values.response_notes || ''} onChange={(e) => f.set('response_notes', e.target.value)} /></Field>
+        </>
+      )}
+    </ActionModal>
+  );
+}
+
+/** Mark paid in one step: approve (claimed amount by default) and record the insurer's receipt. */
+function SettleModal({ open, claim, finance, onClose, onDone }) {
+  const { t } = useI18n();
+  const { ymd } = useOrg();
+  const accounts = useResource(open && finance ? '/cash-accounts' : null);
+  const approved = claim.status === 'approved';
+  return (
+    <ActionModal open={open} title={t('clm_mark_paid')} onClose={onClose}
+      initial={{ approved_amount: approved ? claim.approved_amount : claim.claimed_amount, paid_at: ymd(), reference: claim.insurer_reference || '', cash_account_id: '' }}
+      onSubmit={async (v) => onDone(await api.post(`/insurance-claims/${claim.id}/settle`, nullify({
+        ...v, approved_amount: approved ? '' : v.approved_amount, cash_account_id: v.cash_account_id ? Number(v.cash_account_id) : '',
+      })))}>
+      {(f) => (
+        <>
+          <p className="text-xs leading-5 text-slate-500">{t('clm_mark_paid_hint')}</p>
+          {!approved && (
+            <Field label={t('clm_approved')} required hint={`${t('clm_claimed')}: ${claim.claimed_amount}`} error={f.errors.approved_amount}>
+              <Input type="number" min="0" max={claim.claimed_amount} step="0.01" dir="ltr" value={f.values.approved_amount ?? ''} onChange={(e) => f.set('approved_amount', e.target.value)} />
+            </Field>
+          )}
+          <Field label={t('clm_paid_at')} error={f.errors.paid_at}><Input type="date" dir="ltr" max={ymd()} value={f.values.paid_at || ''} onChange={(e) => f.set('paid_at', e.target.value)} /></Field>
+          <Field label={t('reference')} hint={t('optional')} error={f.errors.reference}><Input dir="ltr" value={f.values.reference || ''} onChange={(e) => f.set('reference', e.target.value)} /></Field>
+          {finance && (
+            <Field label={t('received_into')} error={f.errors.cash_account_id}>
+              <Select value={f.values.cash_account_id || ''} onChange={(e) => f.set('cash_account_id', e.target.value)}>
+                <option value="">{t('none_option')}</option>
+                {(accounts.data?.data || []).filter((a) => a.is_active).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </Select>
+            </Field>
+          )}
+          {(f.errors.status || f.errors.amount) && <p className="text-sm text-rose-600">{f.errors.status || f.errors.amount}</p>}
         </>
       )}
     </ActionModal>

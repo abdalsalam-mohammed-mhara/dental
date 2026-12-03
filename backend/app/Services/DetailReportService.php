@@ -53,7 +53,7 @@ class DetailReportService
 
     protected function invoices(array $f): Collection
     {
-        return $this->invoiceQuery($f)->with(['items:id,invoice_id,kind,total,discount,commission_rate', 'patient:id,first_name,last_name,file_number', 'doctor:id,name'])
+        return $this->invoiceQuery($f)->with(['items:id,invoice_id,kind,total,discount,commission_rate', 'patient:id,first_name,last_name,file_number', 'doctor:id,name', 'activeClaim'])
             ->orderBy('issued_at')->get()
             ->map(function (Invoice $i) {
                 $products = $i->items->where('kind', 'product');
@@ -72,7 +72,8 @@ class DetailReportService
                     'discount' => BillingService::money(BillingService::cents($i->discount) + $i->items->sum(fn ($x) => BillingService::cents($x->discount ?? 0))),
                     'total' => $i->total,
                     'paid' => $i->paid_amount,
-                    'balance' => $i->balance,
+                    'insurance_due' => $i->insurance_due,
+                    'balance' => $i->patient_balance, // what the patient owes
                     'status' => $i->status,
                 ];
             });
@@ -134,7 +135,7 @@ class DetailReportService
 
     protected function doctors(array $f): Collection
     {
-        $invoices = $this->invoiceQuery($f)->whereNotNull('doctor_id')->with(['items:id,invoice_id,kind,total,discount,commission_rate', 'doctor:id,name'])->get();
+        $invoices = $this->invoiceQuery($f)->whereNotNull('doctor_id')->with(['items:id,invoice_id,kind,total,discount,commission_rate', 'doctor:id,name', 'activeClaim'])->get();
 
         return $invoices->groupBy('doctor_id')->map(function (Collection $g) {
             $items = $g->flatMap->items;
@@ -150,7 +151,8 @@ class DetailReportService
                 'products' => $this->sum($items->where('kind', 'product'), 'total'),
                 'total' => $this->sum($g, 'total'),
                 'paid' => $this->sum($g, 'paid_amount'),
-                'balance' => BillingService::money($g->sum(fn ($i) => BillingService::cents($i->balance))),
+                'insurance_due' => BillingService::money($g->sum(fn ($i) => $i->insuranceDueCents())),
+                'balance' => BillingService::money($g->sum(fn ($i) => $i->balanceCents() - $i->insuranceDueCents())),
                 // Doctor's share of the treatments billed (materials never count).
                 'share' => BillingService::money((int) round($treatments->sum(fn ($i) => BillingService::cents($i->total) * BillingService::cents($i->commission_rate ?? 0) / 10000))),
             ];
@@ -159,7 +161,7 @@ class DetailReportService
 
     protected function patients(array $f): Collection
     {
-        $invoices = $this->invoiceQuery($f)->with(['items:id,invoice_id,kind,total', 'patient:id,first_name,last_name,file_number,phone'])->get();
+        $invoices = $this->invoiceQuery($f)->with(['items:id,invoice_id,kind,total', 'patient:id,first_name,last_name,file_number,phone', 'activeClaim'])->get();
 
         return $invoices->groupBy('patient_id')->map(fn (Collection $g) => [
             'patient_id' => $g->first()->patient_id,
@@ -172,7 +174,8 @@ class DetailReportService
             'products' => $this->sum($g->flatMap->items->where('kind', 'product'), 'total'),
             'total' => $this->sum($g, 'total'),
             'paid' => $this->sum($g, 'paid_amount'),
-            'balance' => BillingService::money($g->sum(fn ($i) => BillingService::cents($i->balance))),
+            'insurance_due' => BillingService::money($g->sum(fn ($i) => $i->insuranceDueCents())),
+            'balance' => BillingService::money($g->sum(fn ($i) => $i->balanceCents() - $i->insuranceDueCents())),
         ])->sortByDesc(fn ($r) => BillingService::cents($r['total']))->values();
     }
 
@@ -249,7 +252,7 @@ class DetailReportService
     /** Sum of every money column of the rows (void receipts / expenses left out). */
     protected function totals(Collection $rows): array
     {
-        $money = ['treatments', 'products', 'discount', 'total', 'paid', 'balance', 'amount', 'gross', 'cost', 'profit', 'share', 'treatments_discount'];
+        $money = ['treatments', 'products', 'discount', 'total', 'paid', 'insurance_due', 'balance', 'amount', 'gross', 'cost', 'profit', 'share', 'treatments_discount'];
         $counted = $rows->filter(fn ($r) => ($r['status'] ?? 'valid') !== 'void');
         $out = ['count' => $rows->count()];
         foreach ($money as $k) {

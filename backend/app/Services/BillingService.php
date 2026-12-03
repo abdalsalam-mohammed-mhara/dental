@@ -132,7 +132,9 @@ class BillingService
                 if ($remaining <= 0) {
                     break;
                 }
-                $take = min($remaining, $this->balanceCents($invoice));
+                // The patient never pays what an active insurance claim still covers; the insurer's
+                // own receipts (InsuranceService) may take the whole balance.
+                $take = min($remaining, $payment->insurance_claim_id ? $this->balanceCents($invoice) : $this->patientBalanceCents($invoice));
                 if ($take > 0) {
                     $payment->allocations()->create(['invoice_id' => $invoice->id, 'amount' => self::money($take)]);
                     $remaining -= $take;
@@ -215,15 +217,21 @@ class BillingService
     {
         $invoiced = self::cents(Invoice::where('patient_id', $patient->id)->where('status', '!=', Invoice::STATUS_VOID)->sum('total'));
         $paid = self::cents(Payment::where('patient_id', $patient->id)->where('status', 'valid')->sum('amount'));
+        $open = Invoice::with('activeClaim')->where('patient_id', $patient->id)->whereIn('status', [Invoice::STATUS_UNPAID, Invoice::STATUS_PARTIAL])
+            ->orderBy('issued_at')->get(['id', 'number', 'issued_at', 'total', 'paid_amount', 'status']);
+        // Money insurance claims still cover is owed by the insurer, not the patient.
+        $insurance = $open->sum(fn (Invoice $i) => $i->insuranceDueCents());
 
         return [
             'total_invoiced' => self::money($invoiced),
             'total_paid' => self::money($paid),
-            'balance' => self::money($invoiced - $paid),
-            'outstanding' => self::money(max(0, $invoiced - $paid)),
+            'insurance_due' => self::money($insurance),
+            'balance' => self::money($invoiced - $paid - $insurance),
+            'outstanding' => self::money(max(0, $invoiced - $paid - $insurance)),
             'available_credit' => self::money($this->creditCents($patient)),
-            'open_invoices' => Invoice::where('patient_id', $patient->id)->whereIn('status', [Invoice::STATUS_UNPAID, Invoice::STATUS_PARTIAL])
-                ->orderBy('issued_at')->get(['id', 'number', 'issued_at', 'total', 'paid_amount', 'status']),
+            // Invoices the patient still has to pay (those waiting only for the insurer are left out).
+            'open_invoices' => $open->filter(fn (Invoice $i) => $i->balanceCents() - $i->insuranceDueCents() > 0)->values()
+                ->each(fn (Invoice $i) => $i->unsetRelation('activeClaim')),
         ];
     }
 
@@ -233,7 +241,12 @@ class BillingService
         $invoices = Invoice::where('patient_id', $patient->id)->where('status', '!=', Invoice::STATUS_VOID)->get(['id', 'number', 'issued_at', 'total']);
         $payments = Payment::where('patient_id', $patient->id)->where('status', 'valid')->get(['id', 'number', 'paid_at', 'amount', 'method']);
 
+        // The part an insurance claim still covers is credited to the patient: the insurer owes it.
+        $claims = InsuranceClaim::with('invoice')->where('patient_id', $patient->id)->whereIn('status', InsuranceClaim::ACTIVE)->get();
         $entries = $invoices->map(fn ($i) => ['date' => $i->issued_at, 'type' => 'invoice', 'id' => $i->id, 'number' => $i->number, 'debit' => self::cents($i->total), 'credit' => 0])
+            ->concat($claims->filter(fn ($c) => $c->invoice && $c->invoice->insuranceDueCents() > 0)->map(fn ($c) => [
+                'date' => $c->created_at, 'type' => 'insurance', 'id' => $c->id, 'number' => $c->number, 'debit' => 0, 'credit' => $c->invoice->insuranceDueCents(),
+            ]))
             ->concat($payments->map(fn ($p) => ['date' => $p->paid_at, 'type' => 'payment', 'id' => $p->id, 'number' => $p->number, 'method' => $p->method, 'debit' => 0, 'credit' => self::cents($p->amount)]))
             ->sortBy([['date', 'asc'], ['type', 'asc']])
             ->values();
@@ -466,7 +479,7 @@ class BillingService
         foreach ($invoices as $invoice) {
             foreach ($payments as $payment) {
                 $free = self::cents($payment->amount) - self::cents($payment->allocations_sum_amount ?? 0);
-                $need = $this->balanceCents($invoice);
+                $need = $this->patientBalanceCents($invoice);
                 if ($need <= 0) {
                     break;
                 }
@@ -523,6 +536,12 @@ class BillingService
     protected function balanceCents(Invoice $invoice): int
     {
         return self::cents($invoice->total) - self::cents($invoice->allocations()->sum('amount'));
+    }
+
+    /** What the patient still owes on the invoice: the balance less the insurance claim's part. */
+    public function patientBalanceCents(Invoice $invoice): int
+    {
+        return max(0, $this->balanceCents($invoice) - $invoice->insuranceDueCents());
     }
 
     public static function cents(mixed $value): int

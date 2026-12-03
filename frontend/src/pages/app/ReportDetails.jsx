@@ -34,7 +34,7 @@ function columnsFor(type, { t, can }) {
       ['number', 'rd_c_number', (r) => (can('invoices.view') ? <Link to={`/app/invoices/${r.id}`} className="num font-medium text-brand-700 hover:underline">{r.number}</Link> : r.number)],
       ['date', 'rd_c_date', 'date'], ['patient', 'rd_c_patient', 'text'], ['file_number', 'rd_c_file', 'num'], ['doctor', 'rd_c_doctor', 'text'],
       ['rate', 'rd_c_rate', rate], ['treatments', 'rd_c_treatments', 'money'], ['products', 'rd_c_products', 'money'], ['discount', 'rd_c_discount', 'money'],
-      ['total', 'rd_c_total', 'money'], ['paid', 'rd_c_paid', 'money'], ['balance', 'rd_c_balance', 'money'],
+      ['total', 'rd_c_total', 'money'], ['paid', 'rd_c_paid', 'money'], ['insurance_due', 'rd_c_insurance_due', 'money'], ['balance', 'rd_c_balance', 'money'],
       ['status', 'rd_c_status', (r) => <InvoiceStatusBadge status={r.status} />],
     ],
     lines: [
@@ -53,12 +53,12 @@ function columnsFor(type, { t, can }) {
     doctors: [
       ['doctor', 'rd_c_doctor', 'text'], ['invoice_count', 'rd_c_invoice_count', 'num'], ['patient_count', 'rd_c_patient_count', 'num'],
       ['treatments', 'rd_c_treatments', 'money'], ['treatments_discount', 'rd_c_treatments_discount', 'money'], ['share', 'rd_c_share', 'money'],
-      ['products', 'rd_c_products', 'money'], ['total', 'rd_c_total', 'money'], ['paid', 'rd_c_paid', 'money'], ['balance', 'rd_c_balance', 'money'],
+      ['products', 'rd_c_products', 'money'], ['total', 'rd_c_total', 'money'], ['paid', 'rd_c_paid', 'money'], ['insurance_due', 'rd_c_insurance_due', 'money'], ['balance', 'rd_c_balance', 'money'],
     ],
     patients: [
       ['patient', 'rd_c_patient', (r) => (can('patients.view') ? <Link to={`/app/patients/${r.patient_id}`} className="font-medium text-brand-700 hover:underline">{r.patient}</Link> : r.patient)],
       ['file_number', 'rd_c_file', 'num'], ['phone', 'rd_c_phone', 'num'], ['invoice_count', 'rd_c_invoice_count', 'num'], ['last_visit', 'rd_c_last_visit', 'date'],
-      ['treatments', 'rd_c_treatments', 'money'], ['products', 'rd_c_products', 'money'], ['total', 'rd_c_total', 'money'], ['paid', 'rd_c_paid', 'money'], ['balance', 'rd_c_balance', 'money'],
+      ['treatments', 'rd_c_treatments', 'money'], ['products', 'rd_c_products', 'money'], ['total', 'rd_c_total', 'money'], ['paid', 'rd_c_paid', 'money'], ['insurance_due', 'rd_c_insurance_due', 'money'], ['balance', 'rd_c_balance', 'money'],
     ],
     services: [
       ['name', 'rd_c_name', 'text'], ['quantity', 'rd_c_qty', 'num'], ['invoice_count', 'rd_c_invoice_count', 'num'], ['patient_count', 'rd_c_patient_count', 'num'],

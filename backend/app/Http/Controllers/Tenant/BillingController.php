@@ -24,7 +24,7 @@ class BillingController extends Controller
     public function invoices(Request $request): JsonResponse
     {
         $this->authorize('invoices.view');
-        $query = Invoice::with(['patient:id,file_number,first_name,last_name', 'doctor:id,name']);
+        $query = Invoice::with(['patient:id,file_number,first_name,last_name', 'doctor:id,name', 'activeClaim:id,invoice_id,number,status,claimed_amount,approved_amount']);
         $this->whereLocalDateRange($request, $query, 'issued_at');
 
         return response()->json($this->paginateList($request, $query, ['number'], ['status', 'patient_id', 'doctor_id', 'branch_id'], ['issued_at', 'total', 'number'], '-issued_at'));
@@ -36,7 +36,7 @@ class BillingController extends Controller
 
         return response()->json(['data' => $invoice->load([
             'items', 'patient:id,file_number,first_name,last_name,phone', 'doctor:id,name',
-            'allocations.payment:id,number,paid_at,method,status',
+            'allocations.payment:id,number,paid_at,method,status', 'activeClaim.company:id,name',
         ])]);
     }
 

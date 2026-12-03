@@ -7,6 +7,7 @@ use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Invoice extends Model
 {
@@ -38,15 +39,66 @@ class Invoice extends Model
         ];
     }
 
-    protected $appends = ['balance'];
+    /**
+     * balance = all that is still unpaid on the invoice; insurance_due = the part an active
+     * insurance claim still covers (the insurer pays it); patient_balance = what the patient owes.
+     */
+    protected $appends = ['balance', 'insurance_due', 'patient_balance'];
 
     public function getBalanceAttribute(): string
     {
+        return self::fmt($this->balanceCents());
+    }
+
+    public function getInsuranceDueAttribute(): string
+    {
+        return self::fmt($this->insuranceDueCents());
+    }
+
+    public function getPatientBalanceAttribute(): string
+    {
+        return self::fmt($this->balanceCents() - $this->insuranceDueCents());
+    }
+
+    public function balanceCents(): int
+    {
         if ($this->status === self::STATUS_VOID) {
-            return '0.00';
+            return 0;
         }
 
-        return number_format(((int) round($this->total * 100) - (int) round($this->paid_amount * 100)) / 100, 2, '.', '');
+        return (int) round($this->total * 100) - (int) round($this->paid_amount * 100);
+    }
+
+    /**
+     * Still expected from the insurer: the active claim's amount (approved amount once answered)
+     * minus the insurer's valid receipts, never more than the invoice balance. A rejected or
+     * cancelled claim expects nothing, so that part goes back to the patient.
+     */
+    public function insuranceDueCents(): int
+    {
+        if ($this->status === self::STATUS_VOID || ! $this->getKey()) {
+            return 0;
+        }
+        $claim = $this->activeClaim;
+        if (! $claim) {
+            return 0;
+        }
+        $expected = (int) round(($claim->status === 'approved' ? $claim->approved_amount : $claim->claimed_amount) * 100);
+        $paid = (int) round((array_key_exists('insurer_paid', $claim->getAttributes()) ? (float) $claim->insurer_paid : (float) $claim->payments()->where('status', 'valid')->sum('amount')) * 100);
+
+        return max(0, min($expected - $paid, $this->balanceCents()));
+    }
+
+    protected static function fmt(int $cents): string
+    {
+        return number_format($cents / 100, 2, '.', '');
+    }
+
+    /** The claim that still holds the invoice (draft, submitted or approved); one at a time. */
+    public function activeClaim(): HasOne
+    {
+        return $this->hasOne(InsuranceClaim::class)->whereIn('status', InsuranceClaim::ACTIVE)
+            ->withSum(['payments as insurer_paid' => fn ($q) => $q->where('status', 'valid')], 'amount');
     }
 
     public function items(): HasMany

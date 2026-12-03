@@ -291,3 +291,18 @@ expense cancels the payout and the invoices are due again. A doctor row lock sto
 treatment / material billed), `payments`, `doctors`, `patients`, `services`, `products` (cost, profit, margin) and
 `expenses`. Filters: `doctor_id`, `patient_id`, `status`, `kind`, `method`, `category` (each report uses its own). Period at
 most one year; at most 5000 rows. The reports page has a «تقارير تفصيلية» tab with these tables and CSV export.
+
+## Insurance part of an invoice
+
+The part an active insurance claim (draft, submitted, approved) still covers is owed by the insurer, not the patient.
+Each invoice returns `balance` (all unpaid), `insurance_due` (claim amount — approved amount once answered — minus the
+insurer's valid receipts) and `patient_balance` (`balance − insurance_due`). Lists, the printed invoice, the patient account
+(`insurance_due`, `outstanding`, `open_invoices`) and the statement (an "insurance" credit line) use the patient's part.
+Patient receipts and credit never pay the insurer's part; a rejected / cancelled claim or a lower approved amount puts the
+difference back on the patient.
+
+Claims: `GET /insurance-claims?paid=0|1` (not paid / paid) with `settled` per claim and `totals` (expected, paid,
+outstanding) of every matching claim. `POST /insurance-claims/{id}/settle` marks paid in one step (approves — the claimed
+amount or `approved_amount` — then records the insurer's receipt); `POST /insurance-claims/{id}/unsettle` (reason) voids
+the insurer's receipts, so the insurer owes it again. The claims page prints a statement of the filtered claims; a claim
+prints on its own.

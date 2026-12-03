@@ -151,6 +151,7 @@ function AccountSummary({ patientId, version }) {
         <dl className="space-y-3 text-sm">
           <Row label={t('acc_invoiced')} value={money(a.total_invoiced)} />
           <Row label={t('acc_paid')} value={money(a.total_paid)} />
+          {Number(a.insurance_due) > 0 && <Row label={t('inv_insurance_part')} value={money(a.insurance_due)} />}
           <Row label={t('acc_outstanding')} value={money(a.outstanding)} strong tone={Number(a.outstanding) > 0 ? 'text-rose-700' : 'text-slate-900'} />
           {Number(a.available_credit) > 0 && <Row label={t('acc_credit')} value={money(a.available_credit)} tone="text-emerald-700" />}
         </dl>
@@ -267,7 +268,7 @@ function PatientAccount({ patient, version, onPay }) {
                   <tr key={`${e.type}-${e.id}`}>
                     <td className="num px-5 py-2">{date(e.date)}</td>
                     <td className="px-3 py-2">
-                      <Badge tone={e.type === 'invoice' ? 'blue' : 'green'}>{t(e.type === 'invoice' ? 'doc_invoice' : 'doc_payment')}</Badge>{' '}
+                      <Badge tone={e.type === 'invoice' ? 'blue' : e.type === 'insurance' ? 'violet' : 'green'}>{t(e.type === 'invoice' ? 'doc_invoice' : e.type === 'insurance' ? 'stmt_insurance' : 'doc_payment')}</Badge>{' '}
                       <span className="num text-slate-600">{e.number}</span>
                     </td>
                     <td className="num px-3 py-2 text-end">{Number(e.debit) ? money(e.debit) : ''}</td>

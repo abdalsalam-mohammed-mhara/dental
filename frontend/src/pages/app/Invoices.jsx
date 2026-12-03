@@ -21,8 +21,9 @@ export default function Invoices() {
     { key: 'patient', label: t('patient'), render: (i) => <div className="min-w-0"><p className="truncate font-medium text-slate-900">{patientName(i.patient)}</p><p className="num text-xs text-slate-500">{i.patient?.file_number}</p></div> },
     { key: 'doctor', label: t('doctor'), render: (i) => i.doctor?.name || '—' },
     { key: 'total', label: t('total'), sortable: true, render: (i) => <span className="num font-medium">{money(i.total)}</span> },
-    { key: 'balance', label: t('remaining'), render: (i) => <span className={`num ${Number(i.balance) > 0 ? 'text-rose-700' : 'text-slate-400'}`}>{money(i.balance)}</span> },
-    { key: 'status', label: t('status'), render: (i) => <InvoiceStatusBadge status={i.status} /> },
+    { key: 'insurance_due', label: t('inv_insurance_part'), render: (i) => (Number(i.insurance_due) > 0 ? <span className="num text-sky-700">{money(i.insurance_due)}</span> : <span className="text-slate-300">—</span>) },
+    { key: 'balance', label: t('inv_patient_remaining'), render: (i) => <span className={`num ${Number(i.patient_balance) > 0 ? 'text-rose-700' : 'text-slate-400'}`}>{money(i.patient_balance)}</span> },
+    { key: 'status', label: t('status'), render: (i) => <InvoiceStatusBadge status={i.status} invoice={i} /> },
   ];
 
   return (

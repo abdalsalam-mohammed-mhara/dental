@@ -122,7 +122,7 @@ class InsuranceController extends Controller
     public function claims(Request $request): JsonResponse
     {
         $this->authorize('insurance.manage');
-        $query = InsuranceClaim::with(['company:id,name', 'patient:id,file_number,first_name,last_name', 'invoice:id,number,total,paid_amount,status'])
+        $query = InsuranceClaim::with(['company:id,name', 'policy:id,member_number', 'patient:id,file_number,first_name,last_name', 'invoice:id,number,total,paid_amount,status'])
             ->withSum(['payments as paid_amount' => fn ($q) => $q->where('status', 'valid')], 'amount');
         $this->whereLocalDateRange($request, $query, 'created_at');
         if ($search = trim((string) $request->query('search', ''))) {
@@ -133,7 +133,36 @@ class InsuranceController extends Controller
             $request->query->remove('search');
         }
 
-        return response()->json($this->paginateList($request, $query, [], ['status', 'insurance_company_id', 'patient_id'], ['created_at', 'claimed_amount', 'number'], '-created_at'));
+        // ?paid=1: approved and fully paid by the insurer; ?paid=0: still expected from the insurer.
+        $paidSql = "(select coalesce(sum(p.amount), 0) from payments p where p.insurance_claim_id = insurance_claims.id and p.status = 'valid')";
+        if ($request->query('paid') === '1') {
+            $query->where('insurance_claims.status', 'approved')->whereRaw("{$paidSql} >= insurance_claims.approved_amount");
+        } elseif ($request->query('paid') === '0') {
+            $query->where(fn ($q) => $q->whereIn('insurance_claims.status', ['draft', 'submitted'])
+                ->orWhere(fn ($a) => $a->where('insurance_claims.status', 'approved')->whereRaw("{$paidSql} < insurance_claims.approved_amount")));
+        }
+        $request->query->remove('paid');
+        $page = $this->paginateList($request, $query, [], ['status', 'insurance_company_id', 'patient_id'], ['created_at', 'claimed_amount', 'number'], '-created_at');
+        // Totals of every claim matching the filters (not only this page), for the printed statement.
+        $base = (clone $query)->toBase();
+        $base->columns = null;
+        $base->bindings['select'] = []; // the withSum() column's bindings
+        $base->bindings['order'] = [];
+        $base->orders = null;
+        $base->limit = null;
+        $base->offset = null;
+        $totals = $base->selectRaw("count(*) as n, coalesce(sum(case when insurance_claims.status = 'approved' then insurance_claims.approved_amount when insurance_claims.status in ('draft', 'submitted') then insurance_claims.claimed_amount else 0 end), 0) as expected, coalesce(sum({$paidSql}), 0) as paid")->first();
+        $page->getCollection()->transform(fn (InsuranceClaim $c) => [
+            ...$c->toArray(),
+            'settled' => $c->status === 'approved' && BillingService::cents($c->paid_amount ?? 0) >= BillingService::cents($c->approved_amount),
+        ]);
+
+        return response()->json([...$page->toArray(), 'totals' => [
+            'count' => (int) $totals->n,
+            'expected' => BillingService::money(BillingService::cents($totals->expected)),
+            'paid' => BillingService::money(BillingService::cents($totals->paid)),
+            'outstanding' => BillingService::money(max(0, BillingService::cents($totals->expected) - BillingService::cents($totals->paid))),
+        ]]);
     }
 
     public function showClaim(Request $request, InsuranceClaim $claim): JsonResponse
@@ -196,6 +225,32 @@ class InsuranceController extends Controller
         return response()->json(['data' => $this->present($claim->fresh())], 201);
     }
 
+    /** Mark paid: approve if needed and record the insurer's receipt for what is left. */
+    public function settle(Request $request, InsuranceClaim $claim): JsonResponse
+    {
+        $this->authorize('insurance.manage');
+        $this->authorize('payments.create');
+        $orgId = $this->tenant->id();
+        $data = $request->validate([
+            'approved_amount' => ['nullable', 'numeric', 'min:0'],
+            'paid_at' => ['nullable', 'date', 'before_or_equal:now'],
+            'reference' => ['nullable', 'string', 'max:60'],
+            'cash_account_id' => ['nullable', 'integer', Rule::exists('cash_accounts', 'id')->where('organization_id', $orgId)->where('is_active', true)],
+        ]);
+
+        return response()->json(['data' => $this->present($this->insurance->settle($claim, $data, $request->user()))]);
+    }
+
+    /** Mark not paid: void the insurer's receipts on the claim. */
+    public function unsettle(Request $request, InsuranceClaim $claim): JsonResponse
+    {
+        $this->authorize('insurance.manage');
+        $this->authorize('payments.void');
+        $data = $request->validate(['reason' => ['required', 'string', 'max:255']]);
+
+        return response()->json(['data' => $this->present($this->insurance->unsettle($claim, $data['reason'], $request->user()))]);
+    }
+
     public function cancel(Request $request, InsuranceClaim $claim): JsonResponse
     {
         $this->authorize('insurance.manage');
@@ -219,6 +274,7 @@ class InsuranceController extends Controller
             'outstanding' => BillingService::money($this->insurance->outstandingCents($claim)),
             'payable' => BillingService::money(min($this->insurance->outstandingCents($claim), max(0, $invoiceBalance))),
             'patient_share' => BillingService::money(max(0, BillingService::cents($claim->invoice->total) - BillingService::cents($claim->approved_amount ?? $claim->claimed_amount))),
+            'settled' => $claim->status === 'approved' && $paid >= BillingService::cents($claim->approved_amount),
         ];
     }
 

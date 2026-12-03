@@ -134,6 +134,50 @@ class InsuranceService
         });
     }
 
+    /**
+     * "Paid" in one step: a draft or submitted claim is sent and approved (for the claimed amount,
+     * or approved_amount when given), then the insurer's receipt is recorded for what is left.
+     */
+    public function settle(InsuranceClaim $claim, array $data, User $actor): InsuranceClaim
+    {
+        return DB::transaction(function () use ($claim, $data, $actor) {
+            $claim = InsuranceClaim::lockForUpdate()->findOrFail($claim->id);
+            $this->expect($claim, InsuranceClaim::ACTIVE, 'المطالبة مغلقة.');
+            if ($claim->status === 'draft') {
+                $claim = $this->submit($claim, $data['reference'] ?? null);
+            }
+            if ($claim->status === 'submitted') {
+                $claim = $this->respond($claim, ['approved_amount' => $data['approved_amount'] ?? $claim->claimed_amount, 'insurer_reference' => $data['reference'] ?? null]);
+            }
+            if ($claim->status === 'approved') {
+                $invoice = Invoice::findOrFail($claim->invoice_id);
+                $payable = min($this->outstandingCents($claim), BillingService::cents($invoice->total) - BillingService::cents($invoice->paid_amount));
+                if ($payable <= 0) {
+                    throw ValidationException::withMessages(['status' => 'المطالبة مسددة بالكامل.']);
+                }
+                $this->recordPayment($claim, [...$data, 'amount' => BillingService::money($payable)], $actor);
+            }
+
+            return $claim->fresh();
+        });
+    }
+
+    /** Back to "not paid": the insurer's receipts on the claim are voided; the amount is due from the insurer again. */
+    public function unsettle(InsuranceClaim $claim, string $reason, User $actor): InsuranceClaim
+    {
+        return DB::transaction(function () use ($claim, $reason, $actor) {
+            $claim = InsuranceClaim::lockForUpdate()->findOrFail($claim->id);
+            $receipts = Payment::where('insurance_claim_id', $claim->id)->where('status', 'valid')->get();
+            if ($receipts->isEmpty()) {
+                throw ValidationException::withMessages(['status' => 'لا توجد دفعات من شركة التأمين على هذه المطالبة.']);
+            }
+            $receipts->each(fn (Payment $p) => $this->billing->voidPayment($p, $reason, $actor));
+            $this->audit->log('insurance_claim.unsettled', $claim, $reason);
+
+            return $claim->fresh();
+        });
+    }
+
     public function cancel(InsuranceClaim $claim, string $reason): InsuranceClaim
     {
         return $this->locked($claim, function (InsuranceClaim $claim) use ($reason) {
