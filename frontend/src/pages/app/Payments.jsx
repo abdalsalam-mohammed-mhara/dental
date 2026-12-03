@@ -7,7 +7,7 @@ import { useI18n } from '../../lib/i18n';
 import { useAuth } from '../../lib/auth';
 import { patientName, useOrg } from '../../lib/org';
 import { Button, Card, DataTable, DefinitionList, ErrorState, Field, Input, LoadingBlock, Modal, PageHeader, Pagination, SearchInput, Select } from '../../components/ui';
-import { InvoiceStatusBadge, PaymentStatusBadge } from '../../components/tenant';
+import { InvoiceStatusBadge, OrgFooter, OrgLetterhead, PaymentStatusBadge } from '../../components/tenant';
 import PaymentFormModal, { PAYMENT_METHODS } from './PaymentForm';
 import { VoidModal } from './InvoiceDetail';
 
@@ -21,7 +21,7 @@ export default function Payments() {
   const setQ = (k, v) => setSp((p) => { const n = new URLSearchParams(p); v ? n.set(k, v) : n.delete(k); return n; }, { replace: true });
 
   const columns = [
-    { key: 'number', label: t('number'), render: (x) => <span className="num font-medium text-slate-800">{x.number}</span> },
+    { key: 'number', label: t('number'), render: (x) => <span className="num whitespace-nowrap font-medium text-slate-800">{x.number}</span> },
     { key: 'paid_at', label: t('date'), sortable: true, render: (x) => <span className="num text-slate-600">{dateTime(x.paid_at)}</span> },
     { key: 'patient', label: t('patient'), render: (x) => <span className="font-medium text-slate-900">{patientName(x.patient)}</span> },
     { key: 'method', label: t('method'), render: (x) => t(`pm_${x.method}`) },
@@ -86,10 +86,9 @@ function ReceiptModal({ id, onClose, onChanged }) {
         {res.error ? <ErrorState error={res.error} onRetry={res.reload} /> : !p ? <LoadingBlock /> : (
           <div className="space-y-4">
             <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="font-semibold text-slate-900">{org?.name}</p>
+              <OrgLetterhead org={org}>
                 <p className="num text-sm text-slate-500">{dateTime(p.paid_at)}</p>
-              </div>
+              </OrgLetterhead>
               <div className="text-end">
                 <p className="num text-2xl font-bold text-slate-900">{money(p.amount)}</p>
                 <PaymentStatusBadge status={p.status} />
@@ -101,6 +100,7 @@ function ReceiptModal({ id, onClose, onChanged }) {
                 [t('patient'), <Link to={`/app/patients/${p.patient?.id}`} className="text-brand-700 hover:underline">{patientName(p.patient)}</Link>],
                 [t('method'), t(`pm_${p.method}`)],
                 [t('reference'), p.reference && <span className="num">{p.reference}</span>],
+                p.account && [t('received_into'), p.account.name],
                 [t('received_by'), p.receiver?.name],
                 p.notes && [t('notes'), p.notes],
               ]}
@@ -120,6 +120,7 @@ function ReceiptModal({ id, onClose, onChanged }) {
               )}
               {p.status === 'valid' && unallocated > 0 && <p className="mt-2 text-sm text-emerald-700">{t('payment_credit_left', { amount: money(unallocated / 100) })}</p>}
             </div>
+            <OrgFooter org={org} />
           </div>
         )}
       </Modal>

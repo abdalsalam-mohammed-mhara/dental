@@ -90,3 +90,25 @@ export function PatientPicker({ value, onChange, invalid, autoFocus, disabled })
     </div>
   );
 }
+
+/** Printed-document header: logo, name and contact details from the organization's settings. */
+export function OrgLetterhead({ org, children }) {
+  const { t } = useI18n();
+  return (
+    <div className="flex items-start gap-3">
+      {org?.logo_url && <img src={org.logo_url} alt="" className="h-14 w-auto max-w-[9rem] object-contain" />}
+      <div className="min-w-0">
+        <p className="text-lg font-bold text-slate-900">{org?.name}</p>
+        {(org?.phone || org?.address) && <p className="text-xs text-slate-500">{[org.address, org.phone && <span key="p" className="num">{org.phone}</span>].filter(Boolean).reduce((a, b) => [a, ' · ', b])}</p>}
+        {org?.tax_number && <p className="text-xs text-slate-500">{t('tax_number')}: <span className="num">{org.tax_number}</span></p>}
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** Printed-document footer text from the organization's settings. */
+export function OrgFooter({ org }) {
+  if (!org?.invoice_footer) return null;
+  return <p className="mt-6 whitespace-pre-line border-t border-slate-100 pt-3 text-center text-xs leading-5 text-slate-500">{org.invoice_footer}</p>;
+}

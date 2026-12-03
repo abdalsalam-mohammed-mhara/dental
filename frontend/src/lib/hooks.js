@@ -37,7 +37,8 @@ export function useList(path, defaults = {}) {
     });
     try {
       const res = await api.get(path, { ...query, filter });
-      if (id === reqId.current) setState({ ...normalize(res), loading: false, error: null });
+      // raw: the whole response, for extra fields next to the page (totals, summaries).
+      if (id === reqId.current) setState({ ...normalize(res), raw: res, loading: false, error: null });
     } catch (error) {
       if (id === reqId.current) setState((s) => ({ ...s, loading: false, error }));
     }

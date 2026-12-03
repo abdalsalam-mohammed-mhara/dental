@@ -17,6 +17,8 @@ npm run dev        # http://localhost:5173 — /api is proxied to 127.0.0.1:8000
 
 **Super admin login:** the account comes from `SUPER_ADMIN_EMAIL` / `SUPER_ADMIN_PASSWORD` in `backend/.env` (seeded by `php artisan db:seed`). The values in the local `.env` are for development only. Set your own before any shared or production deploy.
 
+**Demo accounts (local only):** `DEMO_ACCOUNTS=true php artisan db:seed --class=DemoAccountsSeeder` (from `../backend`) creates the organization "عيادة تجريبية" with one user per role (`demo.owner@example.test`, `demo.manager@…`, `demo.doctor@…`, `demo.nurse@…`, `demo.reception@…`, `demo.accountant@…`, `demo.inventory@…`, `demo.employee@…`) and three platform users (`demo.platform-admin@…`, `demo.platform-support@…`, `demo.platform-finance@…`). The password is `DEMO_ACCOUNTS_PASSWORD`, or the default in `database/seeders/DemoAccountsSeeder.php`. The seeder refuses to run outside a local or testing environment.
+
 ## Build
 
 ```bash
@@ -42,8 +44,19 @@ In production, serve `dist/` and route `/api` to the Laravel app (same origin), 
 | `src/pages/app/*` | clinic app: home, appointments (day view, status flow), patients (file, account, statement), invoices, payments/receipts, services, staff, roles, branches, support |
 | `src/components/dental.jsx` | odontogram (FDI numbering, 5 surfaces, permanent/primary), legend, surface picker, plan badges |
 | `src/pages/app/PatientDental.jsx`, `TreatmentPlan.jsx`, `PlanItemForm.jsx` | dental chart tab, treatment plans tab, plan page (accept, mark done, cancel, bill) |
+| `src/pages/app/Expenses.jsx`, `CashAccounts.jsx` | numbered expenses (voided, never deleted); cash boxes and bank accounts with computed balances, deposit/withdrawal/transfer, account statement |
+| `src/pages/app/Reports.jsx` | financial report for a period (clinic days): KPIs, daily charts, by method/category/doctor/service, debt aging, CSV export, print |
+| `src/pages/app/Inventory.jsx`, `Suppliers.jsx` | stock items (quantity changes only through movements: purchase, usage, count, return, waste), movement history, low-stock filter; suppliers |
+| `src/pages/app/Settings.jsx`, `Commissions.jsx` | organization settings (logo, invoice footer, working hours); doctor commission report |
+| `src/pages/app/Lab.jsx` | lab test catalog, orders, results entry and release, amendments with history, patient lab tab, billing |
+| `src/pages/app/Insurance.jsx` | insurers, patient policies, claims (submit, respond, insurer payment, cancel) |
+| `src/pages/app/Pharmacy.jsx` | prescriptions (stocked medicine or free text), dispensing from stock with optional billing |
+| `src/pages/app/Therapy.jsx` | physiotherapy and aesthetic courses: sessions (pain scale / product and units), void, package billing |
+| `src/pages/app/Inpatient.jsx` | bed board by ward, admissions, transfer, nursing notes and vitals, discharge, stay billing by days per ward |
+| `src/pages/app/PatientPortal.jsx` | staff card on the patient file: portal invite (one-time link), state, revoke |
+| `src/pages/portal/*` | **patient app**: home (balance, upcoming), appointments (cancel), invoices + receipts, released lab results, prescriptions, password; `Activate.jsx` = public activation page |
 
-Each account type gets its own area (`/platform` or `/app`), and every page is a lazy chunk. Inside `/app`, each route also checks the permission the API requires.
+Each account type gets its own area (`/platform`, `/app` or `/portal` for patients), and every page is a lazy chunk. Inside `/app`, each route also checks the permission the API requires.
 
 ## Rules kept in this code
 
@@ -56,7 +69,7 @@ Each account type gets its own area (`/platform` or `/app`), and every page is a
 
 The API stores UTC. The clinic app always shows and enters times in the **organization's timezone**, not the browser's. Date filters (`from`/`to`) are whole days in that timezone. Times use a 24-hour clock.
 
-## Not yet built
+## Bidi (Arabic + numbers)
 
-- Patient app (patient accounts see a "coming soon" screen).
-- Lab orders, inventory and reports pages (their modules exist in the catalog; the API for them comes first).
+`.num` isolates numbers as LTR. On block elements (`td`, `dd`, `p`, `div`) `index.css` keeps the page's RTL alignment, so
+`text-start`/`text-end` mean the same thing as in the rest of the page. Mixed Latin fragments (drug doses, units) use `<bdi>`.

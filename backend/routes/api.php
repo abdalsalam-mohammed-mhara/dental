@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Platform;
+use App\Http\Controllers\Portal;
 use App\Http\Controllers\Tenant;
 use Illuminate\Support\Facades\Route;
 
@@ -16,6 +17,9 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
     Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
+    Route::get('auth/portal/invite', [AuthController::class, 'portalInvite'])->middleware('throttle:login');
+    Route::post('auth/portal/activate', [AuthController::class, 'portalActivate'])->middleware('throttle:login');
+    Route::get('public/logos/{uuid}', [Tenant\SettingsController::class, 'logo'])->whereUuid('uuid')->middleware('throttle:60,1');
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::post('auth/logout', [AuthController::class, 'logout']);
@@ -67,8 +71,26 @@ Route::prefix('v1')->group(function () {
         });
 
         // ---------------- Organization (tenant) ----------------
+        // ---------------- Patient app (own file only) ----------------
+        Route::prefix('portal')->middleware(['user.type:patient', 'tenant'])->group(function () {
+            Route::get('overview', [Portal\PortalController::class, 'overview']);
+            Route::get('appointments', [Portal\PortalController::class, 'appointments']);
+            Route::post('appointments/{id}/cancel', [Portal\PortalController::class, 'cancelAppointment'])->whereNumber('id');
+            Route::get('invoices', [Portal\PortalController::class, 'invoices']);
+            Route::get('invoices/{id}', [Portal\PortalController::class, 'invoice'])->whereNumber('id');
+            Route::get('payments', [Portal\PortalController::class, 'payments']);
+            Route::get('lab-results', [Portal\PortalController::class, 'labResults']);
+            Route::get('prescriptions', [Portal\PortalController::class, 'prescriptions']);
+            Route::post('password', [Portal\PortalController::class, 'changePassword'])->middleware('throttle:login');
+        });
+
         Route::middleware(['user.type:staff', 'tenant'])->group(function () {
             Route::get('dashboard', Tenant\DashboardController::class);
+
+            Route::get('settings', [Tenant\SettingsController::class, 'show']);
+            Route::patch('settings', [Tenant\SettingsController::class, 'update']);
+            Route::post('settings/logo', [Tenant\SettingsController::class, 'uploadLogo']);
+            Route::delete('settings/logo', [Tenant\SettingsController::class, 'deleteLogo']);
 
             Route::get('branches', [Tenant\BranchController::class, 'index']);
             Route::post('branches', [Tenant\BranchController::class, 'store']);
@@ -90,6 +112,9 @@ Route::prefix('v1')->group(function () {
 
             Route::middleware('module:patients')->group(function () {
                 Route::apiResource('patients', Tenant\PatientController::class);
+                Route::get('patients/{patient}/portal', [Tenant\PatientPortalController::class, 'show']);
+                Route::post('patients/{patient}/portal/invite', [Tenant\PatientPortalController::class, 'invite']);
+                Route::post('patients/{patient}/portal/revoke', [Tenant\PatientPortalController::class, 'revoke']);
             });
 
             Route::middleware('module:appointments')->group(function () {
@@ -121,6 +146,123 @@ Route::prefix('v1')->group(function () {
                 Route::get('patients/{patient}/account', [Tenant\BillingController::class, 'patientAccount']);
                 Route::get('patients/{patient}/statement', [Tenant\BillingController::class, 'patientStatement']);
                 Route::get('patients/{patient}/unbilled-procedures', [Tenant\DentalController::class, 'unbilled']);
+            });
+
+            Route::middleware('module:finance')->group(function () {
+                Route::get('cash-accounts', [Tenant\FinanceController::class, 'accounts']);
+                Route::post('cash-accounts', [Tenant\FinanceController::class, 'storeAccount']);
+                Route::patch('cash-accounts/{account}', [Tenant\FinanceController::class, 'updateAccount']);
+                Route::get('cash-accounts/{account}/statement', [Tenant\FinanceController::class, 'accountStatement']);
+                Route::post('cash-accounts/{account}/movements', [Tenant\FinanceController::class, 'storeMovement']);
+                Route::post('cash-transfers', [Tenant\FinanceController::class, 'transfer']);
+                Route::post('cash-movements/{movement}/void', [Tenant\FinanceController::class, 'voidMovement']);
+
+                Route::get('expenses', [Tenant\FinanceController::class, 'expenses']);
+                Route::get('expense-categories', [Tenant\FinanceController::class, 'expenseCategories']);
+                Route::post('expenses', [Tenant\FinanceController::class, 'storeExpense']);
+                Route::post('expenses/{expense}/void', [Tenant\FinanceController::class, 'voidExpense']);
+
+                Route::get('reports/financial', [Tenant\FinanceController::class, 'report']);
+                Route::get('reports/commissions', [Tenant\FinanceController::class, 'commissions']);
+            });
+
+            // Readable from the expense form too (finance); permissions decide who sees it.
+            Route::get('suppliers', [Tenant\InventoryController::class, 'suppliers']);
+
+            Route::middleware('module:inventory')->group(function () {
+                Route::post('suppliers', [Tenant\InventoryController::class, 'storeSupplier']);
+                Route::patch('suppliers/{supplier}', [Tenant\InventoryController::class, 'updateSupplier']);
+
+                Route::get('inventory-items', [Tenant\InventoryController::class, 'items']);
+                Route::get('inventory-categories', [Tenant\InventoryController::class, 'categories']);
+                Route::post('inventory-items', [Tenant\InventoryController::class, 'storeItem']);
+                Route::patch('inventory-items/{item}', [Tenant\InventoryController::class, 'updateItem']);
+                Route::get('stock-movements', [Tenant\InventoryController::class, 'movements']);
+                Route::post('inventory-items/{item}/movements', [Tenant\InventoryController::class, 'storeMovement']);
+            });
+
+            Route::middleware('module:insurance')->group(function () {
+                Route::get('insurance-companies', [Tenant\InsuranceController::class, 'companies']);
+                Route::post('insurance-companies', [Tenant\InsuranceController::class, 'storeCompany']);
+                Route::patch('insurance-companies/{company}', [Tenant\InsuranceController::class, 'updateCompany']);
+
+                Route::get('patients/{patient}/insurances', [Tenant\InsuranceController::class, 'policies']);
+                Route::post('patients/{patient}/insurances', [Tenant\InsuranceController::class, 'storePolicy']);
+                Route::patch('patient-insurances/{policy}', [Tenant\InsuranceController::class, 'updatePolicy']);
+
+                Route::get('insurance-claims', [Tenant\InsuranceController::class, 'claims']);
+                Route::post('insurance-claims', [Tenant\InsuranceController::class, 'store']);
+                Route::get('insurance-claims/{claim}', [Tenant\InsuranceController::class, 'showClaim']);
+                Route::post('insurance-claims/{claim}/submit', [Tenant\InsuranceController::class, 'submit']);
+                Route::post('insurance-claims/{claim}/respond', [Tenant\InsuranceController::class, 'respond']);
+                Route::post('insurance-claims/{claim}/payments', [Tenant\InsuranceController::class, 'pay']);
+                Route::post('insurance-claims/{claim}/cancel', [Tenant\InsuranceController::class, 'cancel']);
+            });
+
+            Route::middleware('module:pharmacy')->group(function () {
+                Route::get('medicines', [Tenant\PharmacyController::class, 'medicines']);
+                Route::get('prescriptions', [Tenant\PharmacyController::class, 'index']);
+                Route::get('prescriptions/{prescription}', [Tenant\PharmacyController::class, 'show']);
+                Route::get('patients/{patient}/prescriptions', [Tenant\PharmacyController::class, 'patientPrescriptions']);
+                Route::post('patients/{patient}/prescriptions', [Tenant\PharmacyController::class, 'store']);
+                Route::post('prescriptions/{prescription}/dispense', [Tenant\PharmacyController::class, 'dispense']);
+                Route::post('prescriptions/{prescription}/cancel', [Tenant\PharmacyController::class, 'cancel']);
+            });
+
+            Route::middleware('module:physiotherapy')->group(function () {
+                Route::get('physio-courses', [Tenant\TherapyController::class, 'index'])->defaults('kind', 'physio');
+                Route::get('physio-courses/{course}', [Tenant\TherapyController::class, 'show'])->defaults('kind', 'physio');
+                Route::get('patients/{patient}/physio-courses', [Tenant\TherapyController::class, 'patientCourses'])->defaults('kind', 'physio');
+                Route::post('patients/{patient}/physio-courses', [Tenant\TherapyController::class, 'store'])->defaults('kind', 'physio');
+                Route::post('physio-courses/{course}/sessions', [Tenant\TherapyController::class, 'recordSession'])->defaults('kind', 'physio');
+                Route::post('physio-courses/{course}/sessions/{session}/void', [Tenant\TherapyController::class, 'voidSession'])->defaults('kind', 'physio')->whereNumber('session');
+                Route::post('physio-courses/{course}/cancel', [Tenant\TherapyController::class, 'cancel'])->defaults('kind', 'physio');
+                Route::post('physio-courses/{course}/bill', [Tenant\TherapyController::class, 'bill'])->defaults('kind', 'physio');
+            });
+
+            Route::middleware('module:aesthetics')->group(function () {
+                Route::get('aesthetic-courses', [Tenant\TherapyController::class, 'index'])->defaults('kind', 'aesthetic');
+                Route::get('aesthetic-courses/{course}', [Tenant\TherapyController::class, 'show'])->defaults('kind', 'aesthetic');
+                Route::get('patients/{patient}/aesthetic-courses', [Tenant\TherapyController::class, 'patientCourses'])->defaults('kind', 'aesthetic');
+                Route::post('patients/{patient}/aesthetic-courses', [Tenant\TherapyController::class, 'store'])->defaults('kind', 'aesthetic');
+                Route::post('aesthetic-courses/{course}/sessions', [Tenant\TherapyController::class, 'recordSession'])->defaults('kind', 'aesthetic');
+                Route::post('aesthetic-courses/{course}/sessions/{session}/void', [Tenant\TherapyController::class, 'voidSession'])->defaults('kind', 'aesthetic')->whereNumber('session');
+                Route::post('aesthetic-courses/{course}/cancel', [Tenant\TherapyController::class, 'cancel'])->defaults('kind', 'aesthetic');
+                Route::post('aesthetic-courses/{course}/bill', [Tenant\TherapyController::class, 'bill'])->defaults('kind', 'aesthetic');
+            });
+
+            Route::middleware('module:inpatient')->group(function () {
+                Route::get('wards', [Tenant\InpatientController::class, 'board']);
+                Route::post('wards', [Tenant\InpatientController::class, 'storeWard']);
+                Route::patch('wards/{ward}', [Tenant\InpatientController::class, 'updateWard']);
+                Route::post('wards/{ward}/beds', [Tenant\InpatientController::class, 'storeBed']);
+                Route::patch('beds/{bed}', [Tenant\InpatientController::class, 'updateBed']);
+                Route::get('admissions', [Tenant\InpatientController::class, 'index']);
+                Route::get('admissions/{admission}', [Tenant\InpatientController::class, 'show']);
+                Route::get('patients/{patient}/admissions', [Tenant\InpatientController::class, 'patientAdmissions']);
+                Route::post('patients/{patient}/admissions', [Tenant\InpatientController::class, 'store']);
+                Route::post('admissions/{admission}/transfer', [Tenant\InpatientController::class, 'transfer']);
+                Route::post('admissions/{admission}/discharge', [Tenant\InpatientController::class, 'discharge']);
+                Route::post('admissions/{admission}/cancel', [Tenant\InpatientController::class, 'cancel']);
+                Route::post('admissions/{admission}/notes', [Tenant\InpatientController::class, 'addNote']);
+                Route::post('admissions/{admission}/bill', [Tenant\InpatientController::class, 'bill']);
+            });
+
+            Route::middleware('module:laboratory')->group(function () {
+                Route::get('lab-tests', [Tenant\LabController::class, 'tests']);
+                Route::post('lab-tests', [Tenant\LabController::class, 'storeTest']);
+                Route::patch('lab-tests/{test}', [Tenant\LabController::class, 'updateTest']);
+
+                Route::get('lab-orders', [Tenant\LabController::class, 'orders']);
+                Route::get('lab-orders/{order}', [Tenant\LabController::class, 'show']);
+                Route::get('patients/{patient}/lab-orders', [Tenant\LabController::class, 'patientOrders']);
+                Route::post('patients/{patient}/lab-orders', [Tenant\LabController::class, 'store']);
+                Route::post('lab-orders/{order}/collect', [Tenant\LabController::class, 'collect']);
+                Route::put('lab-orders/{order}/results', [Tenant\LabController::class, 'saveResults']);
+                Route::post('lab-orders/{order}/complete', [Tenant\LabController::class, 'complete']);
+                Route::post('lab-orders/{order}/items/{item}/amend', [Tenant\LabController::class, 'amend'])->whereNumber('item');
+                Route::post('lab-orders/{order}/cancel', [Tenant\LabController::class, 'cancel']);
+                Route::post('lab-orders/{order}/bill', [Tenant\LabController::class, 'bill']);
             });
 
             Route::middleware('module:dental_chart')->group(function () {

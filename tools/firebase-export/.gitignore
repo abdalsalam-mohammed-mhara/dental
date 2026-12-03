@@ -1,0 +1,5 @@
+node_modules/
+package-lock.json
+# Exports contain patient data; keys are credentials. Never commit either.
+*.json
+!package.json

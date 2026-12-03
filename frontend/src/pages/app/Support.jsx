@@ -28,7 +28,7 @@ export default function Support() {
           onRetry={list.reload}
           onRowClick={(x) => setOpenId(x.id)}
           columns={[
-            { key: 'number', label: t('ticket_number'), render: (x) => <span className="num font-medium">{x.number}</span> },
+            { key: 'number', label: t('ticket_number'), render: (x) => <span className="num whitespace-nowrap font-medium">{x.number}</span> },
             { key: 'subject', label: t('ticket_subject'), render: (x) => <span className="font-medium text-slate-900">{x.subject}</span> },
             { key: 'category', label: t('ticket_category'), render: (x) => t(`cat_${x.category}`) },
             { key: 'priority', label: t('ticket_priority'), render: (x) => <PriorityBadge priority={x.priority} /> },

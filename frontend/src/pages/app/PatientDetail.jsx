@@ -12,6 +12,12 @@ import PatientFormModal from './PatientForm';
 import AppointmentFormModal from './AppointmentForm';
 import PaymentFormModal from './PaymentForm';
 import { ChartTab, PlansTab } from './PatientDental';
+import { PatientLabTab } from './Lab';
+import { PatientInsuranceTab } from './Insurance';
+import { PatientPrescriptionsTab } from './Pharmacy';
+import { PatientTherapyTab } from './Therapy';
+import { PatientAdmissionsTab } from './Inpatient';
+import PatientPortalCard from './PatientPortal';
 
 export default function PatientDetail() {
   const { id } = useParams();
@@ -25,6 +31,13 @@ export default function PatientDetail() {
   const tab = sp.get('tab') || 'info';
   const setTab = (v) => setSp(v === 'info' ? {} : { tab: v }, { replace: true });
   const dental = context?.modules?.includes('dental_chart') && can('dental_chart.view');
+  const rx = context?.modules?.includes('pharmacy') && (can('prescriptions.write') || can('pharmacy.manage'));
+  const mod = (m, perm) => context?.modules?.includes(m) && can(perm);
+  const physio = mod('physiotherapy', 'physio.manage');
+  const aesthetic = mod('aesthetics', 'aesthetics.manage');
+  const inpatient = mod('inpatient', 'inpatient.view');
+  const insured = context?.modules?.includes('insurance');
+  const lab = context?.modules?.includes('laboratory') && (can('lab.view') || can('lab.manage'));
   const [modal, setModal] = useState(null); // 'edit' | 'book' | 'pay'
   const [version, setVersion] = useState(0); // bumps child lists after an action
   const canMoney = can('invoices.view');
@@ -69,6 +82,12 @@ export default function PatientDetail() {
           { value: 'info', label: t('tab_info') },
           dental && { value: 'chart', label: t('tab_chart') },
           dental && { value: 'plans', label: t('tab_plans') },
+          insured && { value: 'insurance', label: t('tab_insurance') },
+          rx && { value: 'prescriptions', label: t('tab_prescriptions') },
+          inpatient && { value: 'admissions', label: t('tab_admissions') },
+          physio && { value: 'physio', label: t('tnav_physio') },
+          aesthetic && { value: 'aesthetic', label: t('tnav_aesthetics') },
+          lab && { value: 'lab', label: t('tab_lab') },
           can('appointments.view') && { value: 'appointments', label: t('tnav_appointments') },
           canMoney && { value: 'account', label: t('tab_account') },
         ].filter(Boolean)}
@@ -96,11 +115,20 @@ export default function PatientDetail() {
               </div>
             )}
           </Card>
-          {canMoney && <AccountSummary patientId={p.id} version={version} />}
+          <div className="space-y-5">
+            {canMoney && <AccountSummary patientId={p.id} version={version} />}
+            <PatientPortalCard patient={p} />
+          </div>
         </div>
       )}
       {tab === 'chart' && dental && <ChartTab patient={p} />}
       {tab === 'plans' && dental && <PlansTab patient={p} />}
+      {tab === 'insurance' && insured && <PatientInsuranceTab patient={p} />}
+      {tab === 'prescriptions' && rx && <PatientPrescriptionsTab patient={p} />}
+      {tab === 'admissions' && inpatient && <PatientAdmissionsTab patient={p} />}
+      {tab === 'physio' && physio && <PatientTherapyTab kind="physio" patient={p} />}
+      {tab === 'aesthetic' && aesthetic && <PatientTherapyTab kind="aesthetic" patient={p} />}
+      {tab === 'lab' && lab && <PatientLabTab patient={p} />}
       {tab === 'appointments' && <PatientAppointments patientId={p.id} version={version} />}
       {tab === 'account' && <PatientAccount patient={p} version={version} onPay={() => setModal('pay')} />}
 
@@ -182,7 +210,7 @@ function PatientAccount({ patient, version, onPay }) {
             error={invoices.error}
             onRowClick={(i) => navigate(`/app/invoices/${i.id}`)}
             columns={[
-              { key: 'number', label: t('number'), render: (i) => <span className="num font-medium">{i.number}</span> },
+              { key: 'number', label: t('number'), render: (i) => <span className="num whitespace-nowrap font-medium">{i.number}</span> },
               { key: 'issued_at', label: t('date'), render: (i) => <span className="num">{date(i.issued_at)}</span> },
               { key: 'total', label: t('total'), render: (i) => <span className="num">{money(i.total)}</span> },
               { key: 'status', label: t('status'), render: (i) => <InvoiceStatusBadge status={i.status} /> },
@@ -196,7 +224,7 @@ function PatientAccount({ patient, version, onPay }) {
             error={payments.error}
             onRowClick={(x) => navigate(`/app/payments?open=${x.id}`)}
             columns={[
-              { key: 'number', label: t('number'), render: (x) => <span className="num font-medium">{x.number}</span> },
+              { key: 'number', label: t('number'), render: (x) => <span className="num whitespace-nowrap font-medium">{x.number}</span> },
               { key: 'paid_at', label: t('date'), render: (x) => <span className="num">{date(x.paid_at)}</span> },
               { key: 'amount', label: t('amount'), render: (x) => <span className="num">{money(x.amount)}</span> },
               { key: 'status', label: t('status'), render: (x) => <PaymentStatusBadge status={x.status} /> },

@@ -72,12 +72,12 @@ class OrganizationController extends Controller
         $organization->load(['type', 'currentSubscription.plan', 'modules'])->loadCount(['users', 'branches']);
 
         $stats = $tenant->withoutTenant(fn () => [
-            'users_active' => User::where('organization_id', $organization->id)->where('is_active', true)->count(),
+            'users_active' => User::where('organization_id', $organization->id)->where('user_type', User::TYPE_STAFF)->where('is_active', true)->count(),
             'doctors' => $limits->doctorCount($organization),
             'patients' => Patient::where('organization_id', $organization->id)->count(),
             'branches_active' => $organization->branches()->where('is_active', true)->count(),
             'last_activity_at' => AuditLog::where('organization_id', $organization->id)->max('created_at'),
-            'last_login_at' => User::where('organization_id', $organization->id)->max('last_login_at'),
+            'last_login_at' => User::where('organization_id', $organization->id)->where('user_type', User::TYPE_STAFF)->max('last_login_at'),
         ]);
         // max() returns raw DB strings (stored in app timezone, no offset); send ISO-8601 like every other timestamp.
         foreach (['last_activity_at', 'last_login_at'] as $key) {

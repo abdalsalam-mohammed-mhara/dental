@@ -25,7 +25,7 @@ class StaffController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $this->authorize('staff.view');
-        $query = User::where('organization_id', $this->tenant->id())->with(['roles:id,code,name', 'branch:id,name']);
+        $query = User::where('organization_id', $this->tenant->id())->where('user_type', User::TYPE_STAFF)->with(['roles:id,code,name', 'branch:id,name']);
         if ($role = $request->query('role')) {
             $query->whereHas('roles', fn ($q) => $q->where('code', $role));
         }
@@ -41,7 +41,7 @@ class StaffController extends Controller
         $limits->ensureCanAddUser($this->tenant->organization(), $roles->contains('code', 'doctor'));
 
         $user = DB::transaction(function () use ($data, $roles) {
-            $user = new User(collect($data)->only(['name', 'email', 'username', 'phone', 'password', 'branch_id', 'locale'])->all());
+            $user = new User(collect($data)->only(['name', 'email', 'username', 'phone', 'password', 'branch_id', 'locale', 'commission_rate'])->all());
             $user->user_type = User::TYPE_STAFF;
             $user->organization_id = $this->tenant->id();
             $user->save();
@@ -71,7 +71,7 @@ class StaffController extends Controller
         }
 
         DB::transaction(function () use ($staff, $data) {
-            $staff->fill(collect($data)->only(['name', 'email', 'username', 'phone', 'password', 'branch_id', 'locale'])->filter(fn ($v, $k) => $k !== 'password' || $v)->all());
+            $staff->fill(collect($data)->only(['name', 'email', 'username', 'phone', 'password', 'branch_id', 'locale', 'commission_rate'])->filter(fn ($v, $k) => $k !== 'password' || $v)->all());
             if (array_key_exists('is_active', $data)) {
                 $staff->is_active = $data['is_active'];
             }
@@ -118,6 +118,7 @@ class StaffController extends Controller
             'password' => [$user ? 'nullable' : 'required', 'string', Password::min(8)->letters()->numbers()],
             'branch_id' => ['nullable', Rule::exists('branches', 'id')->where('organization_id', $orgId)->whereNull('deleted_at')],
             'locale' => ['nullable', 'in:ar,en'],
+            'commission_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'is_active' => ['sometimes', 'boolean'],
             'roles' => [$req, 'array', 'min:1'],
             'roles.*' => ['string'],

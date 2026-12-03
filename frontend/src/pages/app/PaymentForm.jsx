@@ -3,6 +3,7 @@ import { api } from '../../lib/api';
 import { useForm, useResource } from '../../lib/hooks';
 import { useI18n } from '../../lib/i18n';
 import { useOrg } from '../../lib/org';
+import { useAuth } from '../../lib/auth';
 import { Button, Checkbox, Field, Input, Modal, Select, Spinner, useToast } from '../../components/ui';
 import { PatientPicker } from '../../components/tenant';
 
@@ -16,13 +17,17 @@ export default function PaymentFormModal({ open, patient, invoiceId, onClose, on
   const { t } = useI18n();
   const toast = useToast();
   const { money, date } = useOrg();
+  const { can } = useAuth();
   const form = useForm({});
   const v = form.values;
+  // Hidden when the list is empty or refused (finance module off): the payment is then kept without an account.
+  const cashAccounts = useResource(open && can('payments.create') ? '/cash-accounts' : null);
+  const accountList = cashAccounts.data?.data || [];
 
   useEffect(() => {
     if (!open) return;
     form.setErrors({});
-    form.setValues({ patient: patient || null, amount: '', method: 'cash', reference: '', notes: '', invoice_ids: invoiceId ? [invoiceId] : [] });
+    form.setValues({ patient: patient || null, amount: '', method: 'cash', reference: '', notes: '', cash_account_id: '', invoice_ids: invoiceId ? [invoiceId] : [] });
   }, [open, patient, invoiceId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const account = useResource(open && v.patient ? `/patients/${v.patient.id}/account` : null);
@@ -41,7 +46,7 @@ export default function PaymentFormModal({ open, patient, invoiceId, onClose, on
   const toggleInvoice = (id, on) => form.set('invoice_ids', on ? [...v.invoice_ids, id] : v.invoice_ids.filter((x) => x !== id));
 
   const submit = async () => {
-    const body = { patient_id: v.patient?.id, amount: v.amount, method: v.method, reference: v.reference || null, notes: v.notes || null };
+    const body = { patient_id: v.patient?.id, amount: v.amount, method: v.method, reference: v.reference || null, notes: v.notes || null, cash_account_id: v.cash_account_id ? Number(v.cash_account_id) : null };
     if (v.invoice_ids?.length) body.invoice_ids = v.invoice_ids;
     try {
       const res = await form.submit(() => api.post('/payments', body));
@@ -101,6 +106,14 @@ export default function PaymentFormModal({ open, patient, invoiceId, onClose, on
             {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{t(`pm_${m}`)}</option>)}
           </Select>
         </Field>
+        {accountList.length > 0 && (
+          <Field label={t('received_into')} hint={t('received_into_hint')} className="sm:col-span-2" error={form.errors.cash_account_id}>
+            <Select value={v.cash_account_id || ''} onChange={(e) => form.set('cash_account_id', e.target.value)}>
+              <option value="">{t('none_option')}</option>
+              {accountList.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </Select>
+          </Field>
+        )}
         <Field label={t('reference')} error={form.errors.reference} hint={t('optional')}>
           <Input dir="ltr" value={v.reference || ''} onChange={(e) => form.set('reference', e.target.value)} />
         </Field>

@@ -3,12 +3,16 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Tenant\SettingsController;
 use App\Http\Resources\UserResource;
 use App\Models\LoginActivity;
+use App\Models\Organization;
 use App\Models\User;
 use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
@@ -59,6 +63,63 @@ class AuthController extends Controller
         ]);
     }
 
+    // ---------------- Patient portal activation (public, one-time link) ----------------
+
+    protected function portalInviteRow(string $token): ?object
+    {
+        return DB::table('portal_invites')->where('token_hash', hash('sha256', $token))
+            ->whereNull('used_at')->where('expires_at', '>', now())->first();
+    }
+
+    /** What the activation page shows before the patient picks a password. */
+    public function portalInvite(Request $request): JsonResponse
+    {
+        $data = $request->validate(['token' => ['required', 'string', 'max:100']]);
+        $invite = $this->portalInviteRow($data['token']);
+        $user = $invite ? User::where('user_type', User::TYPE_PATIENT)->find($invite->user_id) : null;
+        abort_unless($user, 404, 'رابط التفعيل غير صالح أو منتهي الصلاحية. اطلب رابطاً جديداً من العيادة.');
+
+        return response()->json(['data' => [
+            'name' => $user->name,
+            'email' => $user->email,
+            'organization' => Organization::whereKey($user->organization_id)->value('name'),
+            'expires_at' => Carbon::parse($invite->expires_at)->toIso8601String(),
+        ]]);
+    }
+
+    /** The patient chooses a password; the link is consumed and the patient is signed in. */
+    public function portalActivate(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'token' => ['required', 'string', 'max:100'],
+            'password' => ['required', 'string', 'min:8', 'max:100', 'confirmed'],
+        ]);
+
+        $user = DB::transaction(function () use ($data) {
+            $invite = DB::table('portal_invites')->where('token_hash', hash('sha256', $data['token']))->lockForUpdate()->first();
+            if (! $invite || $invite->used_at || now()->greaterThan($invite->expires_at)) {
+                throw ValidationException::withMessages(['token' => 'رابط التفعيل غير صالح أو منتهي الصلاحية. اطلب رابطاً جديداً من العيادة.']);
+            }
+            $user = User::where('user_type', User::TYPE_PATIENT)->findOrFail($invite->user_id);
+            DB::table('portal_invites')->where('id', $invite->id)->update(['used_at' => now(), 'updated_at' => now()]);
+            $user->tokens()->delete();
+            $user->forceFill(['password' => $data['password'], 'is_active' => true, 'email_verified_at' => $user->email_verified_at ?? now(), 'last_login_at' => now()])->save();
+
+            return $user;
+        });
+        $this->audit->log('patient.portal_activated', $user, $user->email, [], [], $user->organization_id);
+
+        $token = $user->createToken('portal', ['*'], now()->addDays(30));
+
+        return response()->json([
+            'token' => $token->plainTextToken,
+            'token_type' => 'Bearer',
+            'expires_at' => $token->accessToken->expires_at?->toIso8601String(),
+            'user' => new UserResource($user->load('roles', 'organization.type', 'branch')),
+            'context' => $this->context($user),
+        ]);
+    }
+
     public function logout(Request $request): JsonResponse
     {
         $request->user()->currentAccessToken()?->delete();
@@ -95,6 +156,11 @@ class AuthController extends Controller
                 'timezone' => $org->timezone,
                 'subscription_valid' => $org->hasValidSubscription(),
                 'subscription_ends_at' => $org->currentSubscription?->ends_at?->toIso8601String(),
+                'logo_url' => SettingsController::logoUrl($org),
+                'phone' => $org->phone,
+                'address' => trim(implode('، ', array_filter([$org->city, $org->address]))) ?: null,
+                'invoice_footer' => $org->settings['invoice_footer'] ?? null,
+                'tax_number' => $org->settings['tax_number'] ?? null,
             ] : null,
         ];
     }

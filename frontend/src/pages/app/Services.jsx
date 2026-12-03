@@ -7,7 +7,7 @@ import { useOrg } from '../../lib/org';
 import { Button, Card, DataTable, Field, Input, Modal, PageHeader, Pagination, SearchInput, Select, Switch, useToast } from '../../components/ui';
 import { ActiveBadge } from '../../components/status';
 
-const EMPTY = { code: '', name: '', category: '', price: '', duration_minutes: '30', is_active: true };
+const EMPTY = { code: '', name: '', category: '', price: '', duration_minutes: '30', is_active: true, commission_rate: '' };
 
 /** Price list. Changing a price never changes invoices already issued (lines keep their own price). */
 export default function Services() {
@@ -78,7 +78,7 @@ function ServiceModal({ service, onClose, onSaved }) {
   }, [service]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const submit = async () => {
-    const body = { ...v, code: v.code || null, category: v.category || null, duration_minutes: Number(v.duration_minutes) || 30 };
+    const body = { ...v, code: v.code || null, category: v.category || null, duration_minutes: Number(v.duration_minutes) || 30, commission_rate: v.commission_rate === '' ? null : v.commission_rate };
     try {
       await form.submit(() => (isNew ? api.post('/services', body) : api.patch(`/services/${service.id}`, body)));
       toast.success(isNew ? t('created') : t('saved'));
@@ -96,6 +96,9 @@ function ServiceModal({ service, onClose, onSaved }) {
         <Field label={t('duration_min')} error={form.errors.duration_minutes}><Input type="number" min="5" max="720" step="5" dir="ltr" value={v.duration_minutes} onChange={(e) => form.set('duration_minutes', e.target.value)} /></Field>
         <Field label={t('category')} error={form.errors.category}><Input value={v.category} onChange={(e) => form.set('category', e.target.value)} /></Field>
         <Field label={t('code')} error={form.errors.code} hint={t('optional')}><Input dir="ltr" value={v.code} onChange={(e) => form.set('code', e.target.value)} /></Field>
+        <Field label={t('service_commission')} error={form.errors.commission_rate} hint={t('service_commission_hint')} className="sm:col-span-2">
+          <Input type="number" min="0" max="100" step="0.5" dir="ltr" className="sm:w-40" value={v.commission_rate} onChange={(e) => form.set('commission_rate', e.target.value)} />
+        </Field>
         <div className="sm:col-span-2"><Switch checked={!!v.is_active} onChange={(x) => form.set('is_active', x)} label={t('active')} /></div>
       </div>
     </Modal>

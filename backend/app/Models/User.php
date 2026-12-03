@@ -30,7 +30,7 @@ class User extends Authenticatable
     public const TYPE_PATIENT = 'patient';
 
     // user_type, organization_id and is_active are set explicitly by services, never mass-assigned.
-    protected $fillable = ['name', 'email', 'username', 'phone', 'password', 'locale', 'branch_id'];
+    protected $fillable = ['name', 'email', 'username', 'phone', 'password', 'locale', 'branch_id', 'commission_rate'];
 
     protected $hidden = ['password', 'remember_token'];
 
@@ -44,6 +44,7 @@ class User extends Authenticatable
             'last_login_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'commission_rate' => 'decimal:2',
         ];
     }
 

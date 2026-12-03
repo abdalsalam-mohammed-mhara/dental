@@ -1,6 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import tenant from './i18n.tenant';
 import dental from './i18n.dental';
+import finance from './i18n.finance';
+import orgStrings from './i18n.org';
+import portal from './i18n.portal';
 
 const dict = {
   ar: {
@@ -536,6 +539,12 @@ Object.assign(dict.ar, tenant.ar);
 Object.assign(dict.en, tenant.en);
 Object.assign(dict.ar, dental.ar);
 Object.assign(dict.en, dental.en);
+Object.assign(dict.ar, finance.ar);
+Object.assign(dict.en, finance.en);
+Object.assign(dict.ar, orgStrings.ar);
+Object.assign(dict.en, orgStrings.en);
+Object.assign(dict.ar, portal.ar);
+Object.assign(dict.en, portal.en);
 
 const I18nContext = createContext(null);
 const BIDI = /[\u200e\u200f\u061c]/g;

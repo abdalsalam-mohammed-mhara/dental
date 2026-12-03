@@ -1,4 +1,4 @@
-import { Banknote, Building, CalendarDays, FileText, Gauge, KeyRound, LifeBuoy, Lock, Stethoscope, Users, UsersRound } from 'lucide-react';
+import { Activity, Banknote, BarChart3, BedDouble, Boxes, Building, CalendarDays, FileText, FlaskConical, Gauge, KeyRound, Landmark, LifeBuoy, Lock, Percent, Pill, ReceiptText, Settings, ShieldCheck, Sparkles, Stethoscope, Truck, Users, UsersRound } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../lib/i18n';
 import { roleName, useOrg } from '../lib/org';
@@ -12,16 +12,31 @@ const NAV = [
     { to: '/app', end: true, icon: Gauge, label: 'tnav_home' },
     { to: '/app/appointments', icon: CalendarDays, label: 'tnav_appointments', perm: 'appointments.view' },
     { to: '/app/patients', icon: UsersRound, label: 'tnav_patients', perm: 'patients.view' },
+    { to: '/app/pharmacy', icon: Pill, label: 'tnav_pharmacy', perm: ['pharmacy.manage', 'prescriptions.write'] },
+    { to: '/app/inpatient', icon: BedDouble, label: 'tnav_inpatient', perm: 'inpatient.view' },
+    { to: '/app/physio', icon: Activity, label: 'tnav_physio', perm: 'physio.manage' },
+    { to: '/app/aesthetics', icon: Sparkles, label: 'tnav_aesthetics', perm: 'aesthetics.manage' },
+    { to: '/app/lab', icon: FlaskConical, label: 'tnav_lab', perm: ['lab.view', 'lab.manage'] },
   ] },
   { group: 'tnav_group_finance', items: [
     { to: '/app/invoices', icon: FileText, label: 'tnav_invoices', perm: 'invoices.view' },
     { to: '/app/payments', icon: Banknote, label: 'tnav_payments', perm: 'invoices.view' },
+    { to: '/app/expenses', icon: ReceiptText, label: 'tnav_expenses', perm: 'expenses.manage' },
+    { to: '/app/accounts', icon: Landmark, label: 'tnav_accounts', perm: 'bank_accounts.manage' },
+    { to: '/app/reports', icon: BarChart3, label: 'tnav_reports', perm: 'reports.financial' },
+    { to: '/app/insurance', icon: ShieldCheck, label: 'tnav_insurance', perm: 'insurance.manage' },
+    { to: '/app/commissions', icon: Percent, label: 'tnav_commissions', perm: ['reports.financial', 'commissions.view_own'] },
     { to: '/app/services', icon: Stethoscope, label: 'tnav_services', perm: 'services.manage' },
+  ] },
+  { group: 'tnav_group_inventory', items: [
+    { to: '/app/inventory', icon: Boxes, label: 'tnav_inventory', perm: 'inventory.view' },
+    { to: '/app/suppliers', icon: Truck, label: 'tnav_suppliers', perm: 'suppliers.manage' },
   ] },
   { group: 'tnav_group_admin', items: [
     { to: '/app/staff', icon: Users, label: 'tnav_staff', perm: 'staff.view' },
     { to: '/app/roles', icon: KeyRound, label: 'tnav_roles', perm: 'roles.manage' },
     { to: '/app/branches', icon: Building, label: 'tnav_branches', perm: 'branches.manage' },
+    { to: '/app/settings', icon: Settings, label: 'tnav_settings', perm: 'settings.manage' },
     { to: '/app/support', icon: LifeBuoy, label: 'tnav_support', perm: 'support.create' },
   ] },
 ];
@@ -53,7 +68,7 @@ export default function TenantLayout() {
   if (org?.status === 'suspended') return <Blocked reason="suspended" />;
   if (org && !org.subscription_valid) return <Blocked reason="expired" />;
 
-  const nav = NAV.map((s) => ({ ...s, items: s.items.filter((i) => !i.perm || can(i.perm)) }));
+  const nav = NAV.map((s) => ({ ...s, items: s.items.filter((i) => !i.perm || [].concat(i.perm).some(can)) }));
   const endsAt = org?.subscription_ends_at ? new Date(org.subscription_ends_at) : null;
   const daysLeft = endsAt ? Math.ceil((endsAt - Date.now()) / 86400000) : null;
   const banner = daysLeft !== null && daysLeft <= 7 && (

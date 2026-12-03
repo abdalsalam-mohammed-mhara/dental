@@ -50,7 +50,7 @@ class PlatformOrganizationTest extends TestCase
         $this->assertNotContains('aesthetics', $modules);
 
         $org = Organization::findOrFail($res->json('data.id'));
-        $this->assertSame(8, Role::forOrganization($org->id)->count());
+        $this->assertSame(count(config('permissions.default_roles')), Role::forOrganization($org->id)->count());
         $this->assertTrue(AuditLog::where('action', 'organization.created')->where('organization_id', $org->id)->exists());
 
         // The owner can log in and use the organization immediately.

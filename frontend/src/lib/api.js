@@ -57,14 +57,15 @@ async function request(method, path, { body, params } = {}) {
   const headers = { Accept: 'application/json', 'Accept-Language': document.documentElement.lang || 'ar' };
   const token = tokenStore.get();
   if (token) headers.Authorization = `Bearer ${token}`;
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const isForm = body instanceof FormData; // the browser sets the multipart boundary itself
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
 
   let res;
   try {
     res = await fetch(BASE + path + buildQuery(params), {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, { message: 'network' });
@@ -85,4 +86,10 @@ export const api = {
   patch: (path, body) => request('PATCH', path, { body }),
   put: (path, body) => request('PUT', path, { body }),
   delete: (path) => request('DELETE', path),
+  /** multipart/form-data: { field: File | string } */
+  upload: (path, fields) => {
+    const form = new FormData();
+    Object.entries(fields).forEach(([k, v]) => form.append(k, v));
+    return request('POST', path, { body: form });
+  },
 };

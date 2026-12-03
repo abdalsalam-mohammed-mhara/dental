@@ -12,7 +12,7 @@ export default function Login() {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  if (status === 'ready') return <Navigate to={context?.account_type === 'platform' ? '/platform' : '/app'} replace />;
+  if (status === 'ready') return <Navigate to={{ platform: '/platform', patient: '/portal' }[context?.account_type] || '/app'} replace />;
 
   const onSubmit = async (e) => {
     e.preventDefault();

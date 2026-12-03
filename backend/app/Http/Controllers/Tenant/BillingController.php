@@ -47,7 +47,7 @@ class BillingController extends Controller
         $data = $request->validate([
             'patient_id' => ['required', 'integer', Rule::exists('patients', 'id')->where('organization_id', $orgId)->whereNull('deleted_at')],
             'appointment_id' => ['nullable', 'integer', Rule::exists('appointments', 'id')->where('organization_id', $orgId)->where('patient_id', $request->input('patient_id'))],
-            'doctor_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('organization_id', $orgId)],
+            'doctor_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('organization_id', $orgId)->where('user_type', 'staff')],
             'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')->where('organization_id', $orgId)->whereNull('deleted_at')],
             'issued_at' => ['nullable', 'date', 'before_or_equal:now'],
             'due_date' => ['nullable', 'date'],
@@ -91,17 +91,17 @@ class BillingController extends Controller
     public function payments(Request $request): JsonResponse
     {
         $this->authorize('invoices.view');
-        $query = Payment::with(['patient:id,file_number,first_name,last_name', 'receiver:id,name']);
+        $query = Payment::with(['patient:id,file_number,first_name,last_name', 'receiver:id,name', 'account:id,name']);
         $this->whereLocalDateRange($request, $query, 'paid_at');
 
-        return response()->json($this->paginateList($request, $query, ['number', 'reference'], ['status', 'method', 'patient_id', 'branch_id'], ['paid_at', 'amount'], '-paid_at'));
+        return response()->json($this->paginateList($request, $query, ['number', 'reference'], ['status', 'method', 'patient_id', 'branch_id', 'cash_account_id'], ['paid_at', 'amount'], '-paid_at'));
     }
 
     public function showPayment(Payment $payment): JsonResponse
     {
         $this->authorize('invoices.view');
 
-        return response()->json(['data' => $payment->load(['patient:id,file_number,first_name,last_name', 'receiver:id,name', 'allocations.invoice:id,number,total,status'])]);
+        return response()->json(['data' => $payment->load(['patient:id,file_number,first_name,last_name', 'receiver:id,name', 'account:id,name', 'allocations.invoice:id,number,total,status'])]);
     }
 
     public function storePayment(Request $request): JsonResponse
@@ -112,6 +112,8 @@ class BillingController extends Controller
             'patient_id' => ['required', 'integer', Rule::exists('patients', 'id')->where('organization_id', $orgId)],
             'amount' => ['required', 'numeric', 'gt:0', 'max:9999999'],
             'method' => ['required', Rule::in(Payment::METHODS)],
+            // The cash box / bank account the money went into (optional; feeds account balances).
+            'cash_account_id' => ['nullable', 'integer', Rule::exists('cash_accounts', 'id')->where('organization_id', $orgId)->where('is_active', true)],
             'reference' => ['nullable', 'string', 'max:100'],
             'paid_at' => ['nullable', 'date', 'before_or_equal:now'],
             'notes' => ['nullable', 'string', 'max:2000'],

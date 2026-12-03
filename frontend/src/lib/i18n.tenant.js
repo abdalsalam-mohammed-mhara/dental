@@ -515,4 +515,5 @@ const en = {
   ticket_sent: 'Request sent',
 };
 
-export default { ar, en };
+const strings = { ar, en };
+export default strings;

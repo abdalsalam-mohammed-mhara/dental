@@ -7,7 +7,7 @@ import { useI18n } from '../../lib/i18n';
 import { useAuth } from '../../lib/auth';
 import { patientName, useOrg } from '../../lib/org';
 import { Button, Card, ErrorState, Field, Input, LoadingBlock, Modal, PageHeader, useToast } from '../../components/ui';
-import { InvoiceStatusBadge, PaymentStatusBadge } from '../../components/tenant';
+import { InvoiceStatusBadge, OrgFooter, OrgLetterhead, PaymentStatusBadge } from '../../components/tenant';
 import PaymentFormModal from './PaymentForm';
 
 export default function InvoiceDetail() {
@@ -45,14 +45,13 @@ export default function InvoiceDetail() {
 
       <Card>
         <div className="mb-5 flex flex-col justify-between gap-4 border-b border-slate-100 pb-5 sm:flex-row">
-          <div>
-            <p className="text-lg font-bold text-slate-900">{org?.name}</p>
+          <OrgLetterhead org={org}>
             <p className="num mt-1 text-sm text-slate-500">{t('date')}: {date(i.issued_at)}{i.due_date ? ` · ${t('due_date')}: ${date(i.due_date)}` : ''}</p>
-          </div>
+          </OrgLetterhead>
           <div className="text-sm sm:text-end">
             <p className="text-xs text-slate-500">{t('bill_to')}</p>
             <Link to={`/app/patients/${i.patient?.id}`} className="font-semibold text-slate-900 hover:text-brand-700">{patientName(i.patient)}</Link>
-            <p className="num text-slate-500">{i.patient?.file_number}{i.patient?.phone ? ` · ${i.patient.phone}` : ''}</p>
+            <p className="text-slate-500"><span className="num">{i.patient?.file_number}{i.patient?.phone ? ` · ${i.patient.phone}` : ''}</span></p>
             {i.doctor && <p className="text-slate-500">{t('doctor')}: {i.doctor.name}</p>}
           </div>
         </div>
@@ -93,6 +92,7 @@ export default function InvoiceDetail() {
           </dl>
         </div>
         {i.notes && <p className="mt-4 border-t border-slate-100 pt-3 text-sm text-slate-600">{i.notes}</p>}
+        <OrgFooter org={org} />
       </Card>
 
       {i.allocations?.length > 0 && (

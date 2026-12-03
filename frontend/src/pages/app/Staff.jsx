@@ -54,7 +54,7 @@ export default function Staff() {
   );
 }
 
-const EMPTY = { name: '', email: '', username: '', phone: '', password: '', branch_id: '', locale: 'ar', is_active: true, roles: [] };
+const EMPTY = { name: '', email: '', username: '', phone: '', password: '', branch_id: '', locale: 'ar', is_active: true, roles: [], commission_rate: '' };
 
 function StaffModal({ user, branches, onClose, onSaved }) {
   const { t } = useI18n();
@@ -70,12 +70,12 @@ function StaffModal({ user, branches, onClose, onSaved }) {
     if (!user) return;
     form.setErrors({});
     form.setValues(user.id
-      ? { ...EMPTY, ...Object.fromEntries(['name', 'email', 'username', 'phone', 'locale'].map((k) => [k, user[k] ?? ''])), branch_id: user.branch?.id ? String(user.branch.id) : '', is_active: user.is_active, roles: user.roles.map((r) => r.code) }
+      ? { ...EMPTY, ...Object.fromEntries(['name', 'email', 'username', 'phone', 'locale'].map((k) => [k, user[k] ?? ''])), branch_id: user.branch?.id ? String(user.branch.id) : '', is_active: user.is_active, roles: user.roles.map((r) => r.code), commission_rate: user.commission_rate ?? '' }
       : EMPTY);
   }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const submit = async () => {
-    const body = { ...v, username: v.username || null, phone: v.phone || null, branch_id: v.branch_id || null };
+    const body = { ...v, username: v.username || null, phone: v.phone || null, branch_id: v.branch_id || null, commission_rate: v.commission_rate === '' ? null : v.commission_rate };
     if (!isNew && !body.password) delete body.password;
     if (isNew) delete body.is_active;
     try {
@@ -110,6 +110,11 @@ function StaffModal({ user, branches, onClose, onSaved }) {
             <option value="en">English</option>
           </Select>
         </Field>
+        {(v.roles.includes('doctor') || v.commission_rate !== '') && (
+          <Field label={t('commission_rate')} error={form.errors.commission_rate} hint={t('commission_rate_hint')}>
+            <Input type="number" min="0" max="100" step="0.5" dir="ltr" value={v.commission_rate} onChange={(e) => form.set('commission_rate', e.target.value)} />
+          </Field>
+        )}
         {!isNew && user?.id !== me.id && <div className="flex items-end pb-2"><Switch checked={!!v.is_active} onChange={(x) => form.set('is_active', x)} label={t('active')} /></div>}
       </div>
       <div className="mt-5">

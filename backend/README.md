@@ -29,7 +29,26 @@ php artisan serve
 ```
 
 Then delete `SUPER_ADMIN_PASSWORD` from `.env`. The seeder never creates a super admin without these
-variables. No password is hard-coded anywhere.
+variables, and no super admin password is hard-coded.
+
+To create demo accounts for all eight organization roles and all three platform roles, enable
+`DEMO_ACCOUNTS=true` in a `local` or `testing` environment and run `php artisan db:seed`.
+The shared password defaults to `12345678` (override with `DEMO_ACCOUNTS_PASSWORD`). Demo accounts
+are opt-in and are never seeded in other environments. Their login emails are:
+
+| Role | Email |
+|---|---|
+| Organization owner | `demo.owner@example.test` |
+| Branch manager | `demo.manager@example.test` |
+| Doctor | `demo.doctor@example.test` |
+| Nurse | `demo.nurse@example.test` |
+| Receptionist | `demo.reception@example.test` |
+| Accountant | `demo.accountant@example.test` |
+| Inventory manager | `demo.inventory@example.test` |
+| Employee | `demo.employee@example.test` |
+| Platform super admin | `demo.platform-admin@example.test` |
+| Platform support | `demo.platform-support@example.test` |
+| Platform finance | `demo.platform-finance@example.test` |
 
 ### Switching to MySQL
 
@@ -94,7 +113,8 @@ and employee. It can edit them or add custom roles. Checks happen on the server 
 All responses are JSON. Lists accept `?search=&filter[field]=&sort=-created_at&per_page=` (max 100).
 Validation errors use Laravel's format: `{message, errors}`. Tenant/account blocks include a `code`.
 
-**Auth**: `POST auth/login` {email, password, device_name} → Bearer token · `POST auth/logout` · `GET me`
+**Auth**: `POST auth/login` {email, password, device_name} → Bearer token · `POST auth/logout` · `GET me` ·
+`GET auth/portal/invite?token=` · `POST auth/portal/activate` {token, password, password_confirmation} (patient sets their password from the one-time link)
 
 **Platform** (`/platform`, super admin / support / finance roles):
 `GET dashboard` · `GET catalog` · `PATCH organization-types/{id}` ·
@@ -119,6 +139,28 @@ Validation errors use Laravel's format: `{message, errors}`. Tenant/account bloc
 `POST invoices/{id}/void` {reason} · `GET|POST payments` · `GET payments/{id}` · `POST payments/{id}/void` {reason} ·
 `GET patients/{id}/account` (balance, credit, open invoices) · `GET patients/{id}/statement?from=&to=`
 
+**Settings & commissions**: `GET|PATCH settings` · `POST|DELETE settings/logo` · `GET reports/commissions`
+
+**Laboratory** (`module:laboratory`): `GET|POST lab-tests` · `PATCH lab-tests/{id}` · `GET lab-orders` · `GET|POST patients/{id}/lab-orders` ·
+`GET lab-orders/{id}` · `POST lab-orders/{id}/collect|complete|cancel|bill` · `PUT lab-orders/{id}/results` · `POST lab-orders/{id}/items/{item}/amend` (reason, history kept)
+
+**Insurance** (`module:insurance`): `GET|POST insurance-companies` · `PATCH insurance-companies/{id}` · `GET|POST patients/{id}/insurances` · `PATCH patient-insurances/{id}` ·
+`GET|POST insurance-claims` · `GET insurance-claims/{id}` · `POST insurance-claims/{id}/submit|respond|payments|cancel`
+
+**Pharmacy** (`module:pharmacy`): `GET medicines` · `GET prescriptions` · `GET|POST patients/{id}/prescriptions` · `GET prescriptions/{id}` · `POST prescriptions/{id}/dispense|cancel`
+
+**Physiotherapy / aesthetics** (`module:physiotherapy` / `module:aesthetics`, same API under `physio-courses` / `aesthetic-courses`):
+`GET physio-courses` · `GET|POST patients/{id}/physio-courses` · `GET physio-courses/{id}` · `POST physio-courses/{id}/sessions|bill|cancel` · `POST physio-courses/{id}/sessions/{s}/void`
+
+**Inpatient** (`module:inpatient`): `GET|POST wards` · `PATCH wards/{id}` · `POST wards/{id}/beds` · `PATCH beds/{id}` · `GET admissions` · `GET|POST patients/{id}/admissions` ·
+`GET admissions/{id}` · `POST admissions/{id}/transfer|discharge|cancel|notes|bill`
+
+**Patient portal — staff side**: `GET patients/{id}/portal` · `POST patients/{id}/portal/invite` {email} → one-time `token` · `POST patients/{id}/portal/revoke`
+
+**Patient portal — patient app** (`/portal`, user_type=patient, own file only):
+`GET overview` · `GET appointments` · `POST appointments/{id}/cancel` · `GET invoices` · `GET invoices/{id}` · `GET payments` ·
+`GET lab-results` (completed orders only) · `GET prescriptions` · `POST password`
+
 ## Scheduling rules
 
 - A doctor (an active staff member with the `doctor` role) never has two overlapping active appointments,
@@ -142,9 +184,15 @@ Validation errors use Laravel's format: `{message, errors}`. Tenant/account bloc
 - Invoices and payments are never deleted. Voiding a payment reopens its invoices. Voiding an invoice
   turns the money already paid on it into patient credit. Every money operation is audited.
 
+## Legacy data (old Firebase app)
+
+`php artisan legacy:import-firebase <org id|slug> <export.json> [--actor=email] [--dry-run]` imports the export produced by
+`../tools/firebase-export` (see its README): services, stock (opening balance), patients, invoices with their original dates
+and year numbering, payments and debt payments, returned invoices (voided), appointments and expenses. Every source document
+is recorded in `legacy_imports`, so a re-run skips what is already in; `--dry-run` runs everything and rolls back.
+
 ## Status
 
-Done: platform core, Super Admin API, tenancy, roles, audit log, patients registry, appointments with
-conflict prevention, billing (invoices, partial payments, debts, credit, voids, statements). 54 feature tests.
-Next: visits and clinical records (with access logging), doctor working hours/leave, expenses and bank accounts, inventory, insurance, the Firestore → MySQL
-migration command, the React rewrite (Tailwind, RTL/LTR) and the specialty modules.
+Done: platform core, Super Admin API, tenancy, roles, audit log, patients, appointments, billing, dental chart and plans,
+finance, reports, inventory, organization settings, doctor commissions, laboratory, insurance, pharmacy, physiotherapy,
+aesthetics, inpatient, patient portal, Firebase import. 108 feature tests.

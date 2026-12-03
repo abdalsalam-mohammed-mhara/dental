@@ -15,14 +15,15 @@ class DocumentNumbers
 {
     public function __construct(protected TenantContext $tenant) {}
 
-    public function next(string $key, string $prefix): string
+    /** $at picks the numbering year (legacy imports keep the original document's year); default: now. */
+    public function next(string $key, string $prefix, ?\DateTimeInterface $at = null): string
     {
         if (DB::transactionLevel() === 0) {
             throw new LogicException('DocumentNumbers::next() must run inside a transaction.');
         }
 
         $orgId = $this->tenant->id() ?? throw new LogicException('No organization for document number.');
-        $year = (int) now()->format('Y');
+        $year = (int) ($at ?? now())->format('Y');
 
         $row = DB::table('document_sequences')->where(['organization_id' => $orgId, 'key' => $key, 'year' => $year])->lockForUpdate()->first();
 

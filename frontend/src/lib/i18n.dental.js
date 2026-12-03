@@ -226,4 +226,5 @@ const en = {
   from_plan: 'From treatment plan',
 };
 
-export default { ar, en };
+const strings = { ar, en };
+export default strings;

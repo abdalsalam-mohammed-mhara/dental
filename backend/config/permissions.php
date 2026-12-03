@@ -60,6 +60,7 @@ return [
             'expenses.manage' => ['المصروفات', 'Expenses'],
             'bank_accounts.manage' => ['الحسابات المصرفية', 'Bank accounts'],
             'reports.financial' => ['التقارير المالية', 'Financial reports'],
+            'commissions.view_own' => ['عرض عمولته', 'View own commission'],
         ],
         'insurance' => [
             'insurance.manage' => ['شركات التأمين والمطالبات', 'Insurance'],
@@ -90,6 +91,7 @@ return [
         ],
         'pharmacy' => [
             'pharmacy.manage' => ['الصيدلية الداخلية', 'Pharmacy'],
+            'prescriptions.write' => ['كتابة الوصفات الطبية', 'Write prescriptions'],
         ],
         'physiotherapy' => [
             'physio.manage' => ['خطط وجلسات العلاج الطبيعي', 'Physiotherapy'],
@@ -110,6 +112,7 @@ return [
         'doctor' => ['name' => 'طبيب', 'permissions' => [
             'patients.view', 'medical_records.view_own', 'medical_records.write', 'appointments.view',
             'dental_chart.view', 'dental_chart.manage', 'aesthetics.manage', 'inpatient.view', 'lab.view', 'physio.manage',
+            'commissions.view_own', 'prescriptions.write',
         ]],
         'nurse' => ['name' => 'ممرض', 'permissions' => [
             'patients.view', 'appointments.view', 'inpatient.view', 'nursing.write', 'lab.view',
@@ -124,6 +127,9 @@ return [
         ]],
         'inventory_manager' => ['name' => 'مسؤول المخزون', 'permissions' => [
             'inventory.view', 'inventory.manage', 'suppliers.manage', 'assets.manage', 'pharmacy.manage',
+        ]],
+        'lab_technician' => ['name' => 'فني مختبر', 'permissions' => [
+            'patients.view', 'lab.view', 'lab.manage',
         ]],
         'employee' => ['name' => 'موظف', 'permissions' => ['dashboard.view']],
     ],

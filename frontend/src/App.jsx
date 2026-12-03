@@ -2,7 +2,7 @@ import { Suspense, lazy } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import { useAuth } from './lib/auth';
 import { useI18n } from './lib/i18n';
-import { Button, LoadingBlock } from './components/ui';
+import { LoadingBlock } from './components/ui';
 import Login from './pages/Login';
 
 // Each area is split into its own chunks: clinic staff never download the platform panel.
@@ -22,6 +22,18 @@ const P = {
   AuditLog: lazy(() => import('./pages/platform/AuditLog')),
   Catalog: lazy(() => import('./pages/platform/Catalog')),
 };
+// The patient app: its own small chunk.
+const PT = {
+  Layout: lazy(() => import('./pages/portal/Portal')),
+  Home: lazy(() => import('./pages/portal/Portal').then((m) => ({ default: m.PortalHome }))),
+  Appointments: lazy(() => import('./pages/portal/Portal').then((m) => ({ default: m.PortalAppointments }))),
+  Invoices: lazy(() => import('./pages/portal/Portal').then((m) => ({ default: m.PortalInvoices }))),
+  Invoice: lazy(() => import('./pages/portal/Portal').then((m) => ({ default: m.PortalInvoice }))),
+  Results: lazy(() => import('./pages/portal/Portal').then((m) => ({ default: m.PortalResults }))),
+  Prescriptions: lazy(() => import('./pages/portal/Portal').then((m) => ({ default: m.PortalPrescriptions }))),
+  Account: lazy(() => import('./pages/portal/Portal').then((m) => ({ default: m.PortalAccount }))),
+  Activate: lazy(() => import('./pages/portal/Activate')),
+};
 const A = {
   Home: lazy(() => import('./pages/app/Home')),
   Appointments: lazy(() => import('./pages/app/Appointments')),
@@ -37,6 +49,28 @@ const A = {
   Roles: lazy(() => import('./pages/app/Roles')),
   Branches: lazy(() => import('./pages/app/Branches')),
   Support: lazy(() => import('./pages/app/Support')),
+  Expenses: lazy(() => import('./pages/app/Expenses')),
+  CashAccounts: lazy(() => import('./pages/app/CashAccounts')),
+  AccountStatement: lazy(() => import('./pages/app/CashAccounts').then((m) => ({ default: m.AccountStatement }))),
+  Reports: lazy(() => import('./pages/app/Reports')),
+  Inventory: lazy(() => import('./pages/app/Inventory')),
+  Suppliers: lazy(() => import('./pages/app/Suppliers')),
+  Commissions: lazy(() => import('./pages/app/Commissions')),
+  Settings: lazy(() => import('./pages/app/Settings')),
+  Insurance: lazy(() => import('./pages/app/Insurance')),
+  InsuranceClaim: lazy(() => import('./pages/app/Insurance').then((m) => ({ default: m.ClaimPage }))),
+  InsuranceCompanies: lazy(() => import('./pages/app/Insurance').then((m) => ({ default: m.InsuranceCompanies }))),
+  Pharmacy: lazy(() => import('./pages/app/Pharmacy')),
+  Prescription: lazy(() => import('./pages/app/Pharmacy').then((m) => ({ default: m.PrescriptionPage }))),
+  Physio: lazy(() => import('./pages/app/Therapy').then((m) => ({ default: m.PhysioCourses }))),
+  PhysioCourse: lazy(() => import('./pages/app/Therapy').then((m) => ({ default: m.PhysioCoursePage }))),
+  Aesthetics: lazy(() => import('./pages/app/Therapy').then((m) => ({ default: m.AestheticCourses }))),
+  AestheticCourse: lazy(() => import('./pages/app/Therapy').then((m) => ({ default: m.AestheticCoursePage }))),
+  Inpatient: lazy(() => import('./pages/app/Inpatient')),
+  Admission: lazy(() => import('./pages/app/Inpatient').then((m) => ({ default: m.AdmissionPage }))),
+  Lab: lazy(() => import('./pages/app/Lab')),
+  LabOrder: lazy(() => import('./pages/app/Lab').then((m) => ({ default: m.LabOrderPage }))),
+  LabTests: lazy(() => import('./pages/app/Lab').then((m) => ({ default: m.LabTests }))),
 };
 
 /** Sends each account type to its own area. The API enforces the same split (user.type middleware). */
@@ -48,28 +82,16 @@ function RequireAccount({ type, children }) {
   if (actual === type) return children;
   if (actual === 'platform') return <Navigate to="/platform" replace />;
   if (actual === 'staff') return <Navigate to="/app" replace />;
-  return <NoAppYet />;
-}
-
-/** Patient accounts exist in the API, but their app (mobile) is a later phase. */
-function NoAppYet() {
-  const { logout } = useAuth();
-  const { t } = useI18n();
-  return (
-    <div className="flex min-h-full items-center justify-center p-6">
-      <div className="max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
-        <p className="text-slate-700">{t('patient_app_soon')}</p>
-        <Button variant="secondary" className="mt-5" onClick={logout}>{t('logout')}</Button>
-      </div>
-    </div>
-  );
+  if (actual === 'patient') return <Navigate to="/portal" replace />;
+  return <Navigate to="/login" replace />;
 }
 
 /** Pages the user's role cannot open show a clear message (the API would answer 403 anyway). */
 function Can({ perm, children }) {
   const { can } = useAuth();
   const { t } = useI18n();
-  if (can(perm)) return children;
+  // perm may be a list: any one of them is enough.
+  if ([].concat(perm).some(can)) return children;
   return <p className="rounded-xl border border-slate-200 bg-white px-5 py-10 text-center text-sm text-slate-500">{t('error_forbidden')}</p>;
 }
 
@@ -90,11 +112,45 @@ export default function App() {
           <Route path="treatment-plans/:id" element={<Can perm="dental_chart.view"><A.TreatmentPlan /></Can>} />
           <Route path="payments" element={<Can perm="invoices.view"><A.Payments /></Can>} />
           <Route path="services" element={<Can perm="services.manage"><A.Services /></Can>} />
+          <Route path="expenses" element={<Can perm="expenses.manage"><A.Expenses /></Can>} />
+          <Route path="accounts" element={<Can perm="bank_accounts.manage"><A.CashAccounts /></Can>} />
+          <Route path="accounts/:id" element={<Can perm="bank_accounts.manage"><A.AccountStatement /></Can>} />
+          <Route path="reports" element={<Can perm="reports.financial"><A.Reports /></Can>} />
+          <Route path="inventory" element={<Can perm="inventory.view"><A.Inventory /></Can>} />
+          <Route path="suppliers" element={<Can perm="suppliers.manage"><A.Suppliers /></Can>} />
+          <Route path="commissions" element={<Can perm={['reports.financial', 'commissions.view_own']}><A.Commissions /></Can>} />
+          <Route path="insurance" element={<Can perm="insurance.manage"><A.Insurance /></Can>} />
+          <Route path="insurance/companies" element={<Can perm="insurance.manage"><A.InsuranceCompanies /></Can>} />
+          <Route path="insurance/claims/:id" element={<Can perm="insurance.manage"><A.InsuranceClaim /></Can>} />
+          <Route path="pharmacy" element={<Can perm={['pharmacy.manage', 'prescriptions.write']}><A.Pharmacy /></Can>} />
+          <Route path="pharmacy/:id" element={<Can perm={['pharmacy.manage', 'prescriptions.write']}><A.Prescription /></Can>} />
+          <Route path="physio" element={<Can perm={'physio.manage'}><A.Physio /></Can>} />
+          <Route path="physio/:id" element={<Can perm={'physio.manage'}><A.PhysioCourse /></Can>} />
+          <Route path="aesthetics" element={<Can perm={'aesthetics.manage'}><A.Aesthetics /></Can>} />
+          <Route path="aesthetics/:id" element={<Can perm={'aesthetics.manage'}><A.AestheticCourse /></Can>} />
+          <Route path="inpatient" element={<Can perm={'inpatient.view'}><A.Inpatient /></Can>} />
+          <Route path="inpatient/admissions/:id" element={<Can perm={'inpatient.view'}><A.Admission /></Can>} />
+          <Route path="lab" element={<Can perm={['lab.view', 'lab.manage']}><A.Lab /></Can>} />
+          <Route path="lab/tests" element={<Can perm="lab.manage"><A.LabTests /></Can>} />
+          <Route path="lab/:id" element={<Can perm={['lab.view', 'lab.manage']}><A.LabOrder /></Can>} />
+          <Route path="settings" element={<Can perm="settings.manage"><A.Settings /></Can>} />
           <Route path="staff" element={<Can perm="staff.view"><A.Staff /></Can>} />
           <Route path="roles" element={<Can perm="roles.manage"><A.Roles /></Can>} />
           <Route path="branches" element={<Can perm="branches.manage"><A.Branches /></Can>} />
           <Route path="support" element={<Can perm="support.create"><A.Support /></Can>} />
           <Route path="*" element={<Navigate to="/app" replace />} />
+        </Route>
+
+        <Route path="/portal/activate" element={<PT.Activate />} />
+        <Route path="/portal" element={<RequireAccount type="patient"><PT.Layout /></RequireAccount>}>
+          <Route index element={<PT.Home />} />
+          <Route path="appointments" element={<PT.Appointments />} />
+          <Route path="invoices" element={<PT.Invoices />} />
+          <Route path="invoices/:id" element={<PT.Invoice />} />
+          <Route path="results" element={<PT.Results />} />
+          <Route path="prescriptions" element={<PT.Prescriptions />} />
+          <Route path="account" element={<PT.Account />} />
+          <Route path="*" element={<Navigate to="/portal" replace />} />
         </Route>
 
         <Route path="/platform" element={<RequireAccount type="platform"><PlatformLayout /></RequireAccount>}>

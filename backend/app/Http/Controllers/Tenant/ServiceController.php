@@ -66,6 +66,7 @@ class ServiceController extends Controller
             'price' => [$req, 'numeric', 'min:0', 'max:9999999'],
             'duration_minutes' => ['sometimes', 'integer', 'min:5', 'max:720'],
             'is_active' => ['sometimes', 'boolean'],
+            'commission_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
         ]);
     }
 }

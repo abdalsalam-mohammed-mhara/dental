@@ -32,6 +32,14 @@ export function AuthProvider({ children }) {
     return res;
   }, []);
 
+  /** Patient portal: consume the one-time activation link, set the password, sign in. */
+  const activatePortal = useCallback(async (token, password, password_confirmation) => {
+    const res = await api.post('/auth/portal/activate', { token, password, password_confirmation });
+    tokenStore.set(res.token, false);
+    setState({ status: 'ready', user: res.user, context: res.context });
+    return res;
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       await api.post('/auth/logout');
@@ -44,8 +52,8 @@ export function AuthProvider({ children }) {
 
   const value = useMemo(() => {
     const perms = new Set(state.context?.permissions || []);
-    return { ...state, login, logout, reload: loadMe, can: (p) => perms.has(p) };
-  }, [state, login, logout, loadMe]);
+    return { ...state, login, activatePortal, logout, reload: loadMe, can: (p) => perms.has(p) };
+  }, [state, login, activatePortal, logout, loadMe]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

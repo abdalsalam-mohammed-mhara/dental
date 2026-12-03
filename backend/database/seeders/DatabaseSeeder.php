@@ -13,6 +13,7 @@ class DatabaseSeeder extends Seeder
         $this->call([CatalogSeeder::class, PermissionSeeder::class, PlanSeeder::class]);
 
         $this->seedSuperAdmin();
+        $this->call(DemoAccountsSeeder::class);
     }
 
     /**

@@ -38,6 +38,8 @@ export function useOrg() {
       time: (iso) => (iso ? clean(timeFmt.format(new Date(iso))) : '—'),
       date: (iso) => (iso ? clean(dateFmt.format(new Date(iso))) : '—'),
       dateTime: (iso) => (iso ? clean(dateTimeFmt.format(new Date(iso))) : '—'),
+      /** Calendar-day columns ("2026-12-02" or its midnight ISO form): formatted without a timezone shift. */
+      day: (ymd) => (ymd ? clean(dateFmt.format(new Date(`${String(ymd).slice(0, 10)}T12:00:00Z`))) : '—'),
       /** "2026-12-02" → long weekday label (the date string is a clinic calendar day). */
       dayLabel: (ymd) => dayFmt.format(new Date(`${ymd}T12:00:00Z`)),
       /** Clinic calendar day (YYYY-MM-DD) of an instant; defaults to now. */

@@ -15,7 +15,7 @@ export default function Invoices() {
   const list = useList('/invoices', { sort: '-issued_at' });
 
   const columns = [
-    { key: 'number', label: t('number'), sortable: true, render: (i) => <span className="num font-medium text-slate-800">{i.number}</span> },
+    { key: 'number', label: t('number'), sortable: true, render: (i) => <span className="num whitespace-nowrap font-medium text-slate-800">{i.number}</span> },
     { key: 'issued_at', label: t('date'), sortable: true, render: (i) => <span className="num text-slate-600">{date(i.issued_at)}</span> },
     { key: 'patient', label: t('patient'), render: (i) => <div className="min-w-0"><p className="truncate font-medium text-slate-900">{patientName(i.patient)}</p><p className="num text-xs text-slate-500">{i.patient?.file_number}</p></div> },
     { key: 'doctor', label: t('doctor'), render: (i) => i.doctor?.name || '—' },

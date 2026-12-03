@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\InsuranceClaim;
 use App\Models\Invoice;
 use App\Models\Patient;
 use App\Models\Payment;
@@ -34,7 +35,7 @@ class BillingService
         return DB::transaction(function () use ($data, $actor) {
             $patient = $this->lockPatient($data['patient_id']);
 
-            $lines = $this->buildLines($data['items'], $patient->id);
+            $lines = $this->withCommissionRates($this->buildLines($data['items'], $patient->id), $data['doctor_id'] ?? null);
             $subtotal = array_sum(array_column($lines, 'total_cents'));
             $discount = self::cents($data['discount'] ?? 0);
             $tax = self::cents($data['tax'] ?? 0);
@@ -53,7 +54,7 @@ class BillingService
                 'notes' => $data['notes'] ?? null,
             ]);
             $invoice->forceFill([
-                'number' => $this->numbers->next('invoice', 'INV'),
+                'number' => $this->numbers->next('invoice', 'INV', $data['number_date'] ?? null), // number_date: internal callers only (legacy import)
                 'subtotal' => self::money($subtotal),
                 'discount' => self::money($discount),
                 'tax' => self::money($tax),
@@ -98,14 +99,16 @@ class BillingService
                 'patient_id' => $patient->id,
                 'amount' => self::money($amount),
                 'method' => $data['method'],
+                'cash_account_id' => $data['cash_account_id'] ?? null,
                 'reference' => $data['reference'] ?? null,
                 'paid_at' => $data['paid_at'] ?? now(),
                 'notes' => $data['notes'] ?? null,
             ]);
             $payment->forceFill([
-                'number' => $this->numbers->next('receipt', 'RCT'),
+                'number' => $this->numbers->next('receipt', 'RCT', $data['number_date'] ?? null),
                 'status' => 'valid',
                 'received_by' => $actor->id,
+                'insurance_claim_id' => $data['insurance_claim_id'] ?? null, // internal callers only (InsuranceService)
             ])->save();
 
             $invoices = $this->openInvoices($patient, $data['invoice_ids'] ?? null);
@@ -138,6 +141,9 @@ class BillingService
             $invoice = Invoice::lockForUpdate()->findOrFail($invoice->id);
             if ($invoice->status === Invoice::STATUS_VOID) {
                 throw ValidationException::withMessages(['invoice' => 'الفاتورة ملغاة مسبقاً.']);
+            }
+            if (InsuranceClaim::where('invoice_id', $invoice->id)->whereIn('status', InsuranceClaim::ACTIVE)->exists()) {
+                throw ValidationException::withMessages(['invoice' => 'على الفاتورة مطالبة تأمين قائمة. ألغِ المطالبة أولاً.']);
             }
 
             $released = $invoice->allocations()->sum('amount');
@@ -240,6 +246,9 @@ class BillingService
     /** @return list<array<string, mixed>> */
     protected function buildLines(array $items, int $patientId): array
     {
+        // Validated input can come back with its keys reordered (lines missing a field are added
+        // later), so restore the order the user entered the lines in.
+        ksort($items);
         $services = Service::whereIn('id', array_filter(array_column($items, 'service_id')))->get()->keyBy('id');
         $lines = [];
 
@@ -276,6 +285,8 @@ class BillingService
                 'tooth_number' => $item['tooth_number'] ?? null,
                 'total_cents' => $gross - $lineDiscount,
                 'plan_item' => null,
+                // Internal callers only (e.g. lab billing); the API's validated input never carries it.
+                'fixed_commission_rate' => $item['fixed_commission_rate'] ?? null,
             ];
         }
 
@@ -313,6 +324,25 @@ class BillingService
             'total_cents' => $price - $discount,
             'plan_item' => $item,
         ];
+    }
+
+    /**
+     * Freeze each line's doctor share: the service's own rate if it has one, else the doctor's.
+     * No doctor on the invoice → no commission (NULL). NULL with a doctor only exists on lines
+     * billed before rates were frozen.
+     */
+    protected function withCommissionRates(array $lines, ?int $doctorId): array
+    {
+        $doctorRate = $doctorId ? User::whereKey($doctorId)->value('commission_rate') : null;
+        $serviceRates = Service::withTrashed()->whereIn('id', array_filter(array_column($lines, 'service_id')))->pluck('commission_rate', 'id');
+
+        return array_map(function (array $line) use ($doctorId, $doctorRate, $serviceRates) {
+            $fixed = $line['fixed_commission_rate'] ?? null;
+            unset($line['fixed_commission_rate']);
+            $line['commission_rate'] = $doctorId ? ($fixed ?? $serviceRates[$line['service_id']] ?? $doctorRate ?? '0.00') : null;
+
+            return $line;
+        }, $lines);
     }
 
     /** Spend the patient's unallocated payment money on the given invoices (oldest payments first). */

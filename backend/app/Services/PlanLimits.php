@@ -18,7 +18,7 @@ class PlanLimits
             return;
         }
 
-        $users = User::where('organization_id', $org->id)->where('is_active', true)->count();
+        $users = User::where('organization_id', $org->id)->where('user_type', User::TYPE_STAFF)->where('is_active', true)->count();
         if ($plan->max_users !== null && $users >= $plan->max_users) {
             throw ValidationException::withMessages(['plan' => "وصلت المؤسسة للحد الأقصى من المستخدمين في باقتها ({$plan->max_users})."]);
         }
@@ -39,6 +39,7 @@ class PlanLimits
     public function doctorCount(Organization $org): int
     {
         return User::where('organization_id', $org->id)
+            ->where('user_type', User::TYPE_STAFF)
             ->where('is_active', true)
             ->whereHas('roles', fn ($q) => $q->where('code', 'doctor'))
             ->count();

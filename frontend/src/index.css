@@ -24,6 +24,11 @@ body { @apply bg-slate-50 text-slate-800 antialiased; }
 
 /* Numbers stay left-to-right inside RTL text (amounts, dates, phone numbers). */
 .num { direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
+/* Block-level numeric cells keep the PAGE's alignment: `direction: ltr` would otherwise flip
+   text-start/text-end (and the default) inside RTL tables and description lists. */
+[dir='rtl'] :is(td, th, dd, div, p).num { text-align: right; }
+[dir='rtl'] :is(td, th, dd, div, p).num.text-end { text-align: left; }
+[dir='rtl'] :is(td, th, dd, div, p).num.text-center { text-align: center; }
 
 /* Thin scrollbars for tables and the sidebar. */
 .scroll-thin { scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent; }

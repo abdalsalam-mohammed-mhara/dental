@@ -28,7 +28,7 @@ class UserController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $this->authorize('platform.users.manage');
-        $query = User::with(['organization:id,name', 'roles:id,code,name']);
+        $query = User::where('user_type', '!=', User::TYPE_PATIENT)->with(['organization:id,name', 'roles:id,code,name']);
 
         if ($role = $request->query('role')) {
             $query->whereHas('roles', fn ($q) => $q->where('code', $role));
