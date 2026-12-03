@@ -19,6 +19,8 @@ use Carbon\CarbonImmutable;
  *   their totals, and each line pays its own frozen rate (invoice_items.commission_rate). Lines
  *   billed before rates were frozen use the current service rate, else the doctor's rate.
  * - Voiding a receipt or an invoice removes its allocations, so the commission disappears with it.
+ * - The rate is chosen per case on the invoice (35–70 %). Retail products on the invoice are not
+ *   part of the doctor's base and never pay a share.
  */
 class CommissionService
 {
@@ -43,7 +45,7 @@ class CommissionService
             ->where('payments.paid_at', '<=', $end)
             ->get(['payment_allocations.id', 'payment_allocations.invoice_id', 'payment_allocations.amount', 'payment_allocations.created_at as allocated_at', 'payments.paid_at', 'payments.number as receipt_number']);
 
-        $invoices = Invoice::with(['items:id,invoice_id,service_id,description,total,commission_rate', 'patient:id,first_name,last_name,file_number'])
+        $invoices = Invoice::with(['items:id,invoice_id,kind,service_id,description,total,commission_rate', 'patient:id,first_name,last_name,file_number'])
             ->whereIn('id', $allocations->pluck('invoice_id')->unique())
             ->get(['id', 'number', 'doctor_id', 'patient_id', 'issued_at', 'subtotal', 'discount', 'tax', 'total'])
             ->keyBy('id');
@@ -113,13 +115,19 @@ class CommissionService
         $base = intdiv($amount * ($total - BillingService::cents($invoice->tax)) + intdiv($total, 2), $total);
 
         $commission = 0;
+        $serviceBase = 0;
         foreach ($invoice->items as $item) {
-            $rate = $item->commission_rate ?? ($item->service_id ? $serviceRates[$item->service_id] ?? null : null) ?? $doctorRate ?? 0;
-            // Rate in hundredths of a percent, line share of the base in cents.
+            // Line share of the base in cents.
             $lineBase = intdiv($base * BillingService::cents($item->total) + intdiv($subtotal, 2), $subtotal);
+            if ($item->kind === 'product') {
+                continue; // products: no doctor share, not in the doctor's base
+            }
+            $rate = $item->commission_rate ?? ($item->service_id ? $serviceRates[$item->service_id] ?? null : null) ?? $doctorRate ?? 0;
+            $serviceBase += $lineBase;
+            // Rate in hundredths of a percent.
             $commission += intdiv($lineBase * BillingService::cents($rate) + 5000, 10000);
         }
 
-        return [$base, $commission];
+        return [$serviceBase, $commission];
     }
 }

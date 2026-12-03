@@ -41,6 +41,7 @@ const A = {
   PatientDetail: lazy(() => import('./pages/app/PatientDetail')),
   Invoices: lazy(() => import('./pages/app/Invoices')),
   InvoiceCreate: lazy(() => import('./pages/app/InvoiceCreate')),
+  Reception: lazy(() => import('./pages/app/Reception')),
   InvoiceDetail: lazy(() => import('./pages/app/InvoiceDetail')),
   TreatmentPlan: lazy(() => import('./pages/app/TreatmentPlan')),
   Payments: lazy(() => import('./pages/app/Payments')),
@@ -103,6 +104,7 @@ export default function App() {
 
         <Route path="/app" element={<RequireAccount type="staff"><TenantLayout /></RequireAccount>}>
           <Route index element={<A.Home />} />
+          <Route path="reception" element={<Can perm="invoices.create"><A.Reception /></Can>} />
           <Route path="appointments" element={<Can perm="appointments.view"><A.Appointments /></Can>} />
           <Route path="patients" element={<Can perm="patients.view"><A.Patients /></Can>} />
           <Route path="patients/:id" element={<Can perm="patients.view"><A.PatientDetail /></Can>} />

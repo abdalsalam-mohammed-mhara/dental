@@ -35,6 +35,7 @@ class RoleController extends Controller
     {
         $this->authorize('roles.manage');
         $data = $this->validated($request);
+        $this->ensureCanGrant($request, $data['permissions']);
 
         $role = Role::create([
             'organization_id' => $this->tenant->id(),
@@ -56,6 +57,10 @@ class RoleController extends Controller
         abort_if($role->code === 'org_owner', 422, 'لا يمكن تعديل صلاحيات دور مدير المؤسسة.');
 
         $data = $this->validated($request, $role);
+        if (isset($data['permissions'])) {
+            // Only what is being ADDED needs to be held by the editor.
+            $this->ensureCanGrant($request, array_diff($data['permissions'], $role->permissions()->pluck('code')->all()));
+        }
         $before = $role->permissions()->pluck('code')->all();
         $role->update(collect($data)->only(['name', 'description'])->all());
         if (isset($data['permissions'])) {
@@ -77,6 +82,18 @@ class RoleController extends Controller
         $this->audit->log('role.deleted', $role, $role->name);
 
         return response()->json(['message' => 'تم حذف الدور.']);
+    }
+
+    /**
+     * No privilege escalation: a role may only contain permissions its editor holds
+     * (a branch manager cannot create a role with `branches.all` and give it to themselves).
+     */
+    protected function ensureCanGrant(Request $request, array $codes): void
+    {
+        $enabled = Permission::where('scope', 'tenant')->whereIn('code', $codes)
+            ->whereIn('module_code', $this->tenant->organization()->enabledModuleCodes())->pluck('code')->all();
+        $missing = array_values(array_diff($enabled, $request->user()->permissionCodes()));
+        abort_if($missing !== [], 403, 'لا يمكنك منح صلاحيات لا تملكها: '.implode('، ', $missing));
     }
 
     /** Roles are not tenant-scoped by a global scope (platform roles share the table), so check explicitly. */

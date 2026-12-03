@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToBranch;
 use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,9 +10,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Payment extends Model
 {
-    use BelongsToOrganization;
+    use BelongsToBranch, BelongsToOrganization;
 
-    public const METHODS = ['cash', 'card', 'bank_transfer', 'insurance', 'other'];
+    public const METHODS = ['cash', 'card', 'bank_transfer', 'cheque', 'insurance', 'other'];
 
     protected $fillable = ['branch_id', 'patient_id', 'amount', 'method', 'cash_account_id', 'reference', 'paid_at', 'notes'];
 

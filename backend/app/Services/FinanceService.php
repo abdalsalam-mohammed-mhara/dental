@@ -31,7 +31,7 @@ class FinanceService
     public function createExpense(array $data, User $actor): Expense
     {
         return DB::transaction(function () use ($data, $actor) {
-            $expense = new Expense([...Arr::except($data, 'number_date'), 'branch_id' => $data['branch_id'] ?? $actor->branch_id]);
+            $expense = new Expense([...Arr::except($data, 'number_date'), 'branch_id' => $data['branch_id'] ?? null]);
             $expense->forceFill([
                 'number' => $this->numbers->next('expense', 'EXP', $data['number_date'] ?? null), // internal callers only (legacy import)
                 'amount' => BillingService::money(BillingService::cents($data['amount'])),

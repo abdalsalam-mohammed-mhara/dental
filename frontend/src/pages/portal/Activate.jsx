@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router';
-import { Languages, ShieldCheck } from 'lucide-react';
+import { HeartPulse, Languages } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useForm } from '../../lib/hooks';
@@ -45,7 +45,7 @@ export default function Activate() {
       </div>
       <div className="flex flex-1 items-start justify-center px-4 pb-16 pt-6 sm:items-center">
         <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-brand-600 text-white"><ShieldCheck className="h-6 w-6" /></div>
+          <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-brand-gradient text-white shadow-md shadow-brand-500/30 animate-glow"><HeartPulse className="h-6 w-6" /></div>
           <h1 className="text-xl font-bold text-slate-900">{t('pt_activate_title')}</h1>
           {invite.loading ? <LoadingBlock /> : problem ? (
             <>

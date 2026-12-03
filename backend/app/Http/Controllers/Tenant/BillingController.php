@@ -48,6 +48,8 @@ class BillingController extends Controller
             'patient_id' => ['required', 'integer', Rule::exists('patients', 'id')->where('organization_id', $orgId)->whereNull('deleted_at')],
             'appointment_id' => ['nullable', 'integer', Rule::exists('appointments', 'id')->where('organization_id', $orgId)->where('patient_id', $request->input('patient_id'))],
             'doctor_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('organization_id', $orgId)->where('user_type', 'staff')],
+            // Doctor's share for THIS case: required with a doctor, 35–70 % in steps of 5.
+            'commission_rate' => ['nullable', 'required_with:doctor_id', 'integer', 'between:35,70', 'multiple_of:5'],
             'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')->where('organization_id', $orgId)->whereNull('deleted_at')],
             'issued_at' => ['nullable', 'date', 'before_or_equal:now'],
             'due_date' => ['nullable', 'date'],
@@ -57,6 +59,7 @@ class BillingController extends Controller
             'apply_credit' => ['sometimes', 'boolean'],
             'items' => ['required', 'array', 'min:1', 'max:100'],
             'items.*.service_id' => ['nullable', 'integer'],
+            'items.*.inventory_item_id' => ['nullable', 'integer', 'distinct'],
             'items.*.description' => ['nullable', 'string', 'max:255'],
             'items.*.quantity' => ['nullable', 'numeric', 'gt:0', 'max:10000'],
             'items.*.unit_price' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
@@ -64,12 +67,17 @@ class BillingController extends Controller
             'items.*.tooth_number' => ['nullable', 'string', 'max:10'],
             // A completed treatment-plan procedure: the line then takes the plan's agreed price.
             'items.*.treatment_plan_item_id' => ['nullable', 'integer', 'distinct'],
+        ], [
+            'commission_rate.required_with' => 'حدد نسبة الطبيب لهذه الحالة.',
+            'commission_rate.integer' => 'نسبة الطبيب من 35% إلى 70% بخطوات 5%.',
+            'commission_rate.between' => 'نسبة الطبيب من 35% إلى 70% بخطوات 5%.',
+            'commission_rate.multiple_of' => 'نسبة الطبيب من 35% إلى 70% بخطوات 5%.',
         ]);
 
         // Price overrides are allowed only for users who manage prices.
         if (! $request->user()->hasPermission('services.manage')) {
             foreach ($data['items'] as $i => $item) {
-                if (! empty($item['service_id']) && array_key_exists('unit_price', $item)) {
+                if ((! empty($item['service_id']) || ! empty($item['inventory_item_id'])) && array_key_exists('unit_price', $item)) {
                     unset($data['items'][$i]['unit_price']);
                 }
             }

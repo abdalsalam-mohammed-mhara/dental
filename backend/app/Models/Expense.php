@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToBranch;
 use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /** An expense. Voided with a reason, never deleted. Number and status are set by FinanceService. */
 class Expense extends Model
 {
-    use BelongsToOrganization;
+    use BelongsToBranch, BelongsToOrganization;
 
     public const METHODS = ['cash', 'card', 'bank_transfer', 'cheque', 'other'];
 

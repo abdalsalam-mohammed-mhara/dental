@@ -81,6 +81,7 @@ class OrganizationProvisioner
                 $owner->organization_id = $org->id;
                 $owner->save();
                 $owner->roles()->attach(Role::forOrganization($org->id)->where('code', 'org_owner')->value('id'));
+                $owner->branches()->attach($branch->id);
             });
 
             $this->audit->log('organization.created', $org, "إنشاء {$type->name_ar}: {$org->name}", [], [

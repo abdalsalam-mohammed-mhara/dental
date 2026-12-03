@@ -44,7 +44,7 @@ export default function Home() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="stagger grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {appts && <Kpi icon={CalendarCheck} label={appts.scope === 'own' ? t('kpi_my_appts_today') : t('kpi_appts_today')} value={fmtNumber(appts.total)} sub={t('kpi_appts_done', { n: fmtNumber(appts.by_status?.completed || 0) })} />}
         {data.patients && <Kpi icon={UsersRound} label={t('kpi_patients_total')} value={fmtNumber(data.patients.total)} sub={t('kpi_patients_new', { n: fmtNumber(data.patients.new_this_month) })} tone="sky" />}
         {fin && <Kpi icon={Banknote} label={t('kpi_collected_today')} value={money(fin.collected_today)} sub={`${t('kpi_this_month')}: ${money(fin.collected_this_month)}`} tone="violet" />}

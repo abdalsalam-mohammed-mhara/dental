@@ -10,6 +10,7 @@ use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Services\AuditLogger;
 use App\Services\InventoryService;
+use App\Support\Tenancy\BranchContext;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,7 +21,10 @@ class InventoryController extends Controller
 {
     use ListsResources;
 
-    public function __construct(protected InventoryService $inventory, protected AuditLogger $audit, protected TenantContext $tenant) {}
+    /** Products expiring within this many days are flagged. */
+    public const EXPIRY_WARNING_DAYS = 60;
+
+    public function __construct(protected InventoryService $inventory, protected AuditLogger $audit, protected TenantContext $tenant, protected BranchContext $branches) {}
 
     // ---------------- Items ----------------
 
@@ -28,19 +32,40 @@ class InventoryController extends Controller
     {
         $this->authorize('inventory.view');
         $query = InventoryItem::query();
+        $soon = now()->addDays(self::EXPIRY_WARNING_DAYS)->toDateString();
         if ($request->boolean('low')) {
             $query->where('is_active', true)->whereColumn('quantity', '<=', 'min_quantity');
         }
-        $page = $this->paginateList($request, $query, ['name', 'sku', 'category'], ['category', 'is_active', 'unit', 'is_medication'], ['name', 'quantity', 'updated_at'], 'name');
+        if ($request->boolean('expiring')) {
+            $query->where('is_active', true)->where('quantity', '>', 0)->whereNotNull('expires_on')->where('expires_on', '<=', $soon);
+        }
+        $page = $this->paginateList($request, $query, ['name', 'sku', 'barcode', 'category', 'brand'], ['category', 'is_active', 'unit', 'is_medication', 'is_product'], ['name', 'quantity', 'expires_on', 'updated_at'], 'name');
 
-        $active = InventoryItem::where('is_active', true)->get(['quantity', 'average_cost', 'min_quantity']);
+        $active = InventoryItem::where('is_active', true)->get(['quantity', 'average_cost', 'min_quantity', 'expires_on', 'is_product', 'sell_price']);
         $value = $active->sum(fn ($i) => intdiv(InventoryService::hundredths($i->quantity) * InventoryService::hundredths($i->average_cost) + 50, 100));
+        $inStock = $active->filter(fn ($i) => (float) $i->quantity > 0 && $i->expires_on);
 
         return response()->json([...$page->toArray(), 'summary' => [
             'items' => $active->count(),
+            'products' => $active->where('is_product', true)->count(),
             'low_stock' => $active->filter(fn ($i) => (float) $i->quantity <= (float) $i->min_quantity)->count(),
             'stock_value' => number_format($value / 100, 2, '.', ''),
+            'expired' => $inStock->filter(fn ($i) => $i->expires_on->toDateString() < now()->toDateString())->count(),
+            'expiring_soon' => $inStock->filter(fn ($i) => $i->expires_on->toDateString() <= $soon)->count(),
+            'expiry_warning_days' => self::EXPIRY_WARNING_DAYS,
         ]]);
+    }
+
+    /** Products in stock in the current branch, for the invoice form. */
+    public function sellable(Request $request): JsonResponse
+    {
+        $this->authorize('invoices.create');
+        $items = InventoryItem::where('is_product', true)->where('is_active', true)->where('quantity', '>', 0)
+            ->when(trim((string) $request->query('search', '')), fn ($q, $s) => $q->where(fn ($w) => $w->where('name', 'like', "%{$s}%")->orWhere('sku', $s)->orWhere('barcode', $s)))
+            ->orderBy('name')->limit(50)
+            ->get(['id', 'name', 'sku', 'barcode', 'brand', 'unit', 'quantity', 'sell_price', 'expires_on']);
+
+        return response()->json(['data' => $items]);
     }
 
     public function categories(): JsonResponse
@@ -149,14 +174,20 @@ class InventoryController extends Controller
 
         return $request->validate([
             'name' => [$req, 'string', 'max:150'],
-            'sku' => ['nullable', 'string', 'max:50', Rule::unique('inventory_items', 'sku')->where('organization_id', $this->tenant->id())->ignore($item?->id)],
+            'sku' => ['nullable', 'string', 'max:50', Rule::unique('inventory_items', 'sku')->where('organization_id', $this->tenant->id())->where('branch_id', $item?->branch_id ?? $this->branches->current())->ignore($item?->id)],
+            'barcode' => ['nullable', 'string', 'max:60'],
             'category' => ['nullable', 'string', 'max:60'],
+            'brand' => ['nullable', 'string', 'max:80'],
+            'is_product' => ['sometimes', 'boolean'],
+            'expires_on' => ['nullable', 'date'],
             'unit' => [$req, Rule::in(InventoryItem::UNITS)],
             'min_quantity' => ['sometimes', 'numeric', 'min:0', 'max:9999999'],
             'is_active' => ['sometimes', 'boolean'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'is_medication' => ['sometimes', 'boolean'],
-            'sell_price' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'sell_price' => [$request->boolean('is_product') ? 'required' : 'nullable', 'numeric', 'min:0', 'max:9999999'],
+        ], [
+            'sell_price.required' => 'حدد سعر البيع للمنتج.',
         ]);
     }
 

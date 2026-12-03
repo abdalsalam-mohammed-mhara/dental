@@ -1,7 +1,26 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { api, setUnauthorizedHandler, tokenStore } from './api';
+import { api, branchStore, setUnauthorizedHandler, tokenStore } from './api';
 
 const AuthContext = createContext(null);
+
+/**
+ * The app always works inside ONE branch: keep the stored one if it is still the user's,
+ * else their default branch, else their first active branch.
+ */
+function validBranch(context) {
+  const branches = context?.branches || [];
+  if (!branches.length) {
+    branchStore.set('');
+    return '';
+  }
+  const stored = branchStore.get();
+  const active = branches.filter((b) => b.is_active);
+  const pick = branches.find((b) => String(b.id) === stored)
+    || active.find((b) => b.id === context.home_branch_id)
+    || active[0] || branches[0];
+  branchStore.set(pick.id);
+  return String(pick.id);
+}
 
 /**
  * Session state comes from GET /me (user, account type, permissions, modules).
@@ -9,10 +28,12 @@ const AuthContext = createContext(null);
  */
 export function AuthProvider({ children }) {
   const [state, setState] = useState({ status: tokenStore.get() ? 'loading' : 'guest', user: null, context: null });
+  const [branch, setBranchState] = useState(branchStore.get());
 
   const loadMe = useCallback(async () => {
     try {
       const me = await api.get('/me');
+      setBranchState(validBranch(me.context));
       setState({ status: 'ready', user: me.user, context: me.context });
     } catch {
       tokenStore.clear();
@@ -28,6 +49,8 @@ export function AuthProvider({ children }) {
   const login = useCallback(async (email, password, remember) => {
     const res = await api.post('/auth/login', { email, password, device_name: 'web' });
     tokenStore.set(res.token, remember);
+    branchStore.set('');
+    setBranchState(validBranch(res.context));
     setState({ status: 'ready', user: res.user, context: res.context });
     return res;
   }, []);
@@ -47,13 +70,23 @@ export function AuthProvider({ children }) {
       /* token may already be invalid */
     }
     tokenStore.clear();
+    branchStore.set('');
+    setBranchState('');
     setState({ status: 'guest', user: null, context: null });
+  }, []);
+
+  /** Switch the working branch. Every page (dashboard included) remounts and refetches for it. */
+  const setBranch = useCallback((id) => {
+    branchStore.set(id ? String(id) : '');
+    setBranchState(id ? String(id) : '');
   }, []);
 
   const value = useMemo(() => {
     const perms = new Set(state.context?.permissions || []);
-    return { ...state, login, activatePortal, logout, reload: loadMe, can: (p) => perms.has(p) };
-  }, [state, login, activatePortal, logout, loadMe]);
+    const branches = state.context?.branches || [];
+    const currentBranch = branches.find((b) => String(b.id) === branch) || null;
+    return { ...state, login, activatePortal, logout, reload: loadMe, can: (p) => perms.has(p), branch, branches, currentBranch, setBranch };
+  }, [state, login, activatePortal, logout, loadMe, branch, setBranch]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

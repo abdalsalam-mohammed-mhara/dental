@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Search, UserRound, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { patientName } from '../lib/org';
-import { Badge, Input, Spinner, cx, useOutsideClick } from './ui';
+import { Badge, Input, Spinner, cx, errorMessage } from './ui';
 
 const APPT_TONES = { scheduled: 'blue', confirmed: 'brand', arrived: 'violet', in_progress: 'amber', completed: 'green', cancelled: 'slate', no_show: 'red' };
 
@@ -26,14 +27,38 @@ export function PaymentStatusBadge({ status }) {
 /**
  * Search-as-you-type patient selector. value is a patient object (or null).
  * Results come from the server (GET /patients?search=), never from a local cache.
+ * The result list is rendered on <body> (fixed, under the input) so a dialog's scrolling body
+ * cannot clip it. A failed search shows its reason instead of "no patients".
  */
 export function PatientPicker({ value, onChange, invalid, autoFocus, disabled }) {
   const { t } = useI18n();
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
-  const [state, setState] = useState({ rows: [], loading: false });
+  const [state, setState] = useState({ rows: [], loading: false, error: null });
+  const [rect, setRect] = useState(null);
   const reqId = useRef(0);
-  const ref = useOutsideClick(() => setOpen(false));
+  const ref = useRef(null);
+  const listRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e) => !ref.current?.contains(e.target) && !listRef.current?.contains(e.target) && setOpen(false);
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [open]);
+
+  // Keep the floating list under the input while the page or a dialog scrolls.
+  useLayoutEffect(() => {
+    if (!open || !ref.current) return;
+    const place = () => setRect(ref.current?.getBoundingClientRect() ?? null);
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -42,9 +67,9 @@ export function PatientPicker({ value, onChange, invalid, autoFocus, disabled })
       setState((s) => ({ ...s, loading: true }));
       try {
         const res = await api.get('/patients', { search: q, per_page: 8, sort: '-created_at' });
-        if (id === reqId.current) setState({ rows: res.data, loading: false });
-      } catch {
-        if (id === reqId.current) setState({ rows: [], loading: false });
+        if (id === reqId.current) setState({ rows: res.data, loading: false, error: null });
+      } catch (e) {
+        if (id === reqId.current) setState({ rows: [], loading: false, error: e });
       }
     }, 250);
     return () => clearTimeout(timer);
@@ -71,10 +96,13 @@ export function PatientPicker({ value, onChange, invalid, autoFocus, disabled })
     <div ref={ref} className="relative">
       <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
       <Input className="ps-9" invalid={invalid} autoFocus={autoFocus} value={q} placeholder={t('patient_search')} onFocus={() => setOpen(true)} onChange={(e) => { setQ(e.target.value); setOpen(true); }} />
-      {open && (
-        <div className="absolute inset-x-0 top-11 z-10 max-h-72 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
+      {open && rect && createPortal(
+        <div ref={listRef} style={{ position: 'fixed', top: rect.bottom + 4, left: rect.left, width: rect.width }}
+          className="z-[70] max-h-72 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-xl animate-fade">
           {state.loading && !state.rows.length ? (
             <div className="flex justify-center py-4"><Spinner /></div>
+          ) : state.error ? (
+            <p className="px-3 py-3 text-sm text-rose-600">{errorMessage(state.error, t)}</p>
           ) : !state.rows.length ? (
             <p className="px-3 py-3 text-sm text-slate-500">{t('patient_none')}</p>
           ) : (
@@ -85,7 +113,8 @@ export function PatientPicker({ value, onChange, invalid, autoFocus, disabled })
               </button>
             ))
           )}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

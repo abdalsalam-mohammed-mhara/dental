@@ -21,7 +21,9 @@ export default function Staff() {
   const columns = [
     { key: 'name', label: t('name'), sortable: true, render: (u) => <div className="min-w-0"><p className="truncate font-medium text-slate-900">{u.name}</p><p className="num truncate text-start text-xs text-slate-500">{u.email}</p></div> },
     { key: 'roles', label: t('user_roles'), render: (u) => <div className="flex flex-wrap gap-1">{u.roles?.map((r) => <Badge key={r.id} tone={r.code === 'doctor' ? 'brand' : 'slate'}>{label(r)}</Badge>)}</div> },
-    { key: 'branch', label: t('branch'), render: (u) => u.branch?.name || '—' },
+    { key: 'branch', label: t('staff_branches'), render: (u) => (u.branches?.length
+      ? <div className="flex flex-wrap gap-1">{u.branches.map((b) => <Badge key={b.id} tone={b.id === u.branch?.id ? 'brand' : 'slate'}>{b.name}</Badge>)}</div>
+      : u.branch?.name || '—') },
     { key: 'phone', label: t('pf_phone'), render: (u) => <span className="num">{u.phone || '—'}</span> },
     { key: 'last_login_at', label: t('user_last_login'), sortable: true, render: (u) => <span className="num text-slate-500">{dateTime(u.last_login_at)}</span> },
     { key: 'is_active', label: t('status'), render: (u) => <ActiveBadge active={u.is_active} /> },
@@ -34,12 +36,6 @@ export default function Staff() {
       <Card>
         <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           <SearchInput value={list.params.search} onChange={(v) => list.setParam('search', v)} />
-          {branches.data?.data?.length > 1 && (
-            <Select className="sm:w-44" value={list.params['filter.branch_id'] || ''} onChange={(e) => list.setParam('filter.branch_id', e.target.value)} aria-label={t('branch')}>
-              <option value="">{t('branch')}: {t('all')}</option>
-              {branches.data.data.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-            </Select>
-          )}
           <Select className="sm:w-40" value={list.params['filter.is_active'] ?? ''} onChange={(e) => list.setParam('filter.is_active', e.target.value)} aria-label={t('status')}>
             <option value="">{t('status')}: {t('all')}</option>
             <option value="1">{t('active')}</option>
@@ -54,7 +50,7 @@ export default function Staff() {
   );
 }
 
-const EMPTY = { name: '', email: '', username: '', phone: '', password: '', branch_id: '', locale: 'ar', is_active: true, roles: [], commission_rate: '' };
+const EMPTY = { name: '', email: '', username: '', phone: '', password: '', branch_id: '', branch_ids: [], locale: 'ar', is_active: true, roles: [] };
 
 function StaffModal({ user, branches, onClose, onSaved }) {
   const { t } = useI18n();
@@ -70,12 +66,17 @@ function StaffModal({ user, branches, onClose, onSaved }) {
     if (!user) return;
     form.setErrors({});
     form.setValues(user.id
-      ? { ...EMPTY, ...Object.fromEntries(['name', 'email', 'username', 'phone', 'locale'].map((k) => [k, user[k] ?? ''])), branch_id: user.branch?.id ? String(user.branch.id) : '', is_active: user.is_active, roles: user.roles.map((r) => r.code), commission_rate: user.commission_rate ?? '' }
-      : EMPTY);
+      ? { ...EMPTY, ...Object.fromEntries(['name', 'email', 'username', 'phone', 'locale'].map((k) => [k, user[k] ?? ''])), branch_id: user.branch?.id ? String(user.branch.id) : '', branch_ids: (user.branches || []).map((b) => String(b.id)), is_active: user.is_active, roles: user.roles.map((r) => r.code) }
+      : { ...EMPTY, branch_ids: branches.length === 1 ? [String(branches[0].id)] : [], branch_id: branches.length === 1 ? String(branches[0].id) : '' });
   }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const submit = async () => {
-    const body = { ...v, username: v.username || null, phone: v.phone || null, branch_id: v.branch_id || null, commission_rate: v.commission_rate === '' ? null : v.commission_rate };
+    if (!v.branch_ids.length) {
+      form.setErrors({ branch_ids: t('staff_branches_required') });
+      return;
+    }
+    const home = v.branch_ids.includes(v.branch_id) ? v.branch_id : v.branch_ids[0];
+    const body = { ...v, username: v.username || null, phone: v.phone || null, branch_id: Number(home), branch_ids: v.branch_ids.map(Number) }; // the doctor's share is chosen per case on the invoice
     if (!isNew && !body.password) delete body.password;
     if (isNew) delete body.is_active;
     try {
@@ -98,10 +99,10 @@ function StaffModal({ user, branches, onClose, onSaved }) {
         <Field label={isNew ? t('password') : t('new_password')} required={isNew} error={form.errors.password} hint={isNew ? t('staff_password_hint') : t('staff_password_keep')}>
           <Input type="password" dir="ltr" autoComplete="new-password" value={v.password} onChange={(e) => form.set('password', e.target.value)} />
         </Field>
-        <Field label={t('branch')} error={form.errors.branch_id}>
-          <Select value={v.branch_id} onChange={(e) => form.set('branch_id', e.target.value)}>
-            <option value="">—</option>
-            {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+        <Field label={t('staff_home_branch')} error={form.errors.branch_id} hint={t('staff_home_branch_hint')}>
+          <Select value={v.branch_ids.includes(v.branch_id) ? v.branch_id : v.branch_ids[0] || ''} onChange={(e) => form.set('branch_id', e.target.value)} disabled={!v.branch_ids.length}>
+            {!v.branch_ids.length && <option value="">—</option>}
+            {branches.filter((b) => v.branch_ids.includes(String(b.id))).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </Select>
         </Field>
         <Field label={t('ui_language')} error={form.errors.locale}>
@@ -110,12 +111,21 @@ function StaffModal({ user, branches, onClose, onSaved }) {
             <option value="en">English</option>
           </Select>
         </Field>
-        {(v.roles.includes('doctor') || v.commission_rate !== '') && (
-          <Field label={t('commission_rate')} error={form.errors.commission_rate} hint={t('commission_rate_hint')}>
-            <Input type="number" min="0" max="100" step="0.5" dir="ltr" value={v.commission_rate} onChange={(e) => form.set('commission_rate', e.target.value)} />
-          </Field>
-        )}
         {!isNew && user?.id !== me.id && <div className="flex items-end pb-2"><Switch checked={!!v.is_active} onChange={(x) => form.set('is_active', x)} label={t('active')} /></div>}
+      </div>
+      <div className="mt-5">
+        <p className="text-sm font-medium text-slate-700">{t('staff_branches')} <span className="text-rose-500">*</span></p>
+        <p className="mb-2 mt-0.5 text-xs text-slate-500">{t('staff_branches_hint')}</p>
+        {(form.errors.branch_ids || form.errors['branch_ids.0']) && <p className="mb-2 text-xs text-rose-600">{form.errors.branch_ids || form.errors['branch_ids.0']}</p>}
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {branches.map((b) => {
+            const id = String(b.id);
+            return (
+              <Checkbox key={b.id} checked={v.branch_ids.includes(id)} label={b.name} hint={[b.is_main && t('branch_main'), !b.is_active && t('inactive')].filter(Boolean).join(' · ') || undefined}
+                onChange={(on) => form.set('branch_ids', on ? [...v.branch_ids, id] : v.branch_ids.filter((x) => x !== id))} />
+            );
+          })}
+        </div>
       </div>
       <div className="mt-5">
         <p className="mb-2 text-sm font-medium text-slate-700">{t('user_roles')} <span className="text-rose-500">*</span></p>

@@ -32,6 +32,14 @@ export const tokenStore = {
   },
 };
 
+// The branch the user is working in (a UI choice for this tab, not data). The server only
+// accepts one of the user's own branches and answers 403 otherwise; empty = their default branch.
+const BRANCH_KEY = 'mp_branch';
+export const branchStore = {
+  get: () => sessionStorage.getItem(BRANCH_KEY) || '',
+  set: (id) => (id ? sessionStorage.setItem(BRANCH_KEY, String(id)) : sessionStorage.removeItem(BRANCH_KEY)),
+};
+
 let onUnauthorized = () => {};
 export const setUnauthorizedHandler = (fn) => {
   onUnauthorized = fn;
@@ -57,6 +65,8 @@ async function request(method, path, { body, params } = {}) {
   const headers = { Accept: 'application/json', 'Accept-Language': document.documentElement.lang || 'ar' };
   const token = tokenStore.get();
   if (token) headers.Authorization = `Bearer ${token}`;
+  const branch = branchStore.get();
+  if (branch) headers['X-Branch-Id'] = branch;
   const isForm = body instanceof FormData; // the browser sets the multipart boundary itself
   if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
 
@@ -75,6 +85,11 @@ async function request(method, path, { body, params } = {}) {
   if (res.status === 401) {
     tokenStore.clear();
     onUnauthorized();
+  }
+  if (res.status === 403 && data?.code === 'branch_forbidden' && branch) {
+    // The branch was taken away from this user: fall back to their branches and start over.
+    branchStore.set('');
+    window.location.reload();
   }
   if (!res.ok) throw new ApiError(res.status, data);
   return data;

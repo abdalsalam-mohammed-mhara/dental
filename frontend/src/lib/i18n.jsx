@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import tenant from './i18n.tenant';
 import dental from './i18n.dental';
+import reception from './i18n.reception';
 import finance from './i18n.finance';
 import orgStrings from './i18n.org';
 import portal from './i18n.portal';
@@ -539,6 +540,8 @@ Object.assign(dict.ar, tenant.ar);
 Object.assign(dict.en, tenant.en);
 Object.assign(dict.ar, dental.ar);
 Object.assign(dict.en, dental.en);
+Object.assign(dict.ar, reception.ar);
+Object.assign(dict.en, reception.en);
 Object.assign(dict.ar, finance.ar);
 Object.assign(dict.en, finance.en);
 Object.assign(dict.ar, orgStrings.ar);

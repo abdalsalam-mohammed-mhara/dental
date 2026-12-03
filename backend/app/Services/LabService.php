@@ -31,7 +31,7 @@ class LabService
             }
 
             $order = new LabOrder([
-                'branch_id' => $data['branch_id'] ?? $actor->branch_id,
+                'branch_id' => $data['branch_id'] ?? null,
                 'patient_id' => $patient->id,
                 'doctor_id' => $data['doctor_id'] ?? null,
                 'priority' => $data['priority'] ?? 'routine',

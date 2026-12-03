@@ -4,17 +4,17 @@ import { useI18n } from '../lib/i18n';
 import { cx } from './ui';
 
 // Single-series charts: one brand hue, no legend (the card title names the series).
-const SERIES = '#0c8078';
+const SERIES = '#e2570b'; // brand-600
 const GRID = '#e2e8f0';
 const AXIS = '#64748b';
 
 export function Kpi({ icon: Icon, label, value, sub, trend, tone = 'brand' }) {
   const tones = { brand: 'bg-brand-50 text-brand-600', amber: 'bg-amber-50 text-amber-600', rose: 'bg-rose-50 text-rose-600', sky: 'bg-sky-50 text-sky-600', violet: 'bg-violet-50 text-violet-600' };
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <div className="group rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-md hover:shadow-brand-100/60">
       <div className="flex items-start justify-between gap-2">
         <p className="text-sm text-slate-500">{label}</p>
-        <span className={cx('rounded-lg p-2', tones[tone])}><Icon className="h-4 w-4" /></span>
+        <span className={cx('rounded-lg p-2 transition-transform duration-200 group-hover:scale-110 group-hover:-rotate-6', tones[tone])}><Icon className="h-4 w-4" /></span>
       </div>
       <p className="num mt-1 text-start text-2xl font-bold text-slate-900">{value}</p>
       {(sub || trend != null) && (

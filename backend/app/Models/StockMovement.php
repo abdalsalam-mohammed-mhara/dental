@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToBranch;
 use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,12 +10,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /** Immutable stock ledger row. Corrections are new "adjustment" rows. */
 class StockMovement extends Model
 {
-    use BelongsToOrganization;
+    use BelongsToBranch, BelongsToOrganization;
 
     /** Types a user records by hand. "dispense" is created only by the pharmacy (PharmacyService). */
     public const TYPES = ['purchase', 'usage', 'adjustment', 'return', 'waste'];
 
-    public const ALL_TYPES = [...self::TYPES, 'dispense'];
+    /** Created by billing only: a product sold on an invoice, and its return when the invoice is voided. */
+    public const SALE_TYPES = ['sale', 'sale_return'];
+
+    public const ALL_TYPES = [...self::TYPES, 'dispense', ...self::SALE_TYPES];
 
     protected $fillable = ['inventory_item_id', 'type', 'quantity', 'unit_cost', 'supplier_id', 'patient_id', 'expires_on', 'reference', 'notes', 'moved_at'];
 

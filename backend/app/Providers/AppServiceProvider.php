@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\User;
+use App\Support\Tenancy\BranchContext;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
@@ -17,6 +18,7 @@ class AppServiceProvider extends ServiceProvider
     {
         // One tenant context per request (scoped = reset between requests / queue jobs).
         $this->app->scoped(TenantContext::class);
+        $this->app->scoped(BranchContext::class);
     }
 
     public function boot(): void

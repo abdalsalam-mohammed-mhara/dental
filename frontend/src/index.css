@@ -4,19 +4,26 @@
 @import "@fontsource/ibm-plex-sans-arabic/600.css";
 @import "@fontsource/ibm-plex-sans-arabic/700.css";
 
-/* Calm medical palette: teal primary, slate neutrals. */
+/* Brand identity: warm orange primary, slate neutrals. Every `brand-*` class across the app follows these. */
 @theme {
   --font-sans: "IBM Plex Sans Arabic", system-ui, "Segoe UI", sans-serif;
-  --color-brand-50: #effcf9;
-  --color-brand-100: #c9f5ec;
-  --color-brand-200: #94eadb;
-  --color-brand-300: #57d7c5;
-  --color-brand-400: #29bcab;
-  --color-brand-500: #12a092;
-  --color-brand-600: #0c8078;
-  --color-brand-700: #0f6661;
-  --color-brand-800: #11524f;
-  --color-brand-900: #134442;
+  --color-brand-50: #fff7ed;
+  --color-brand-100: #ffedd5;
+  --color-brand-200: #fed7aa;
+  --color-brand-300: #fdba74;
+  --color-brand-400: #fb923c;
+  --color-brand-500: #f97316;
+  --color-brand-600: #e2570b;
+  --color-brand-700: #c2410c;
+  --color-brand-800: #9a3412;
+  --color-brand-900: #7c2d12;
+
+  --animate-page: page-in .35s cubic-bezier(.2,.7,.2,1) both;
+  --animate-pop: pop-in .22s cubic-bezier(.2,.8,.2,1) both;
+  --animate-fade: fade-in .2s ease-out both;
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-float-slow: float 9s ease-in-out infinite;
+  --animate-glow: glow 2.4s ease-in-out infinite;
 }
 
 html, body, #root { height: 100%; }
@@ -35,3 +42,25 @@ body { @apply bg-slate-50 text-slate-800 antialiased; }
 
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .animate-toast { animation: toast-in .2s ease-out; }
+
+/* ---------------------------------------------------------------- motion */
+@keyframes page-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(12px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes float { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-14px) rotate(4deg); } }
+@keyframes glow { 0%, 100% { box-shadow: 0 0 0 0 rgb(249 115 22 / .35); } 50% { box-shadow: 0 0 0 8px rgb(249 115 22 / 0); } }
+
+/* Children of .stagger appear one after another (cards, KPI tiles, lists). */
+.stagger > * { animation: page-in .4s cubic-bezier(.2,.7,.2,1) both; }
+.stagger > *:nth-child(2) { animation-delay: .05s; }
+.stagger > *:nth-child(3) { animation-delay: .1s; }
+.stagger > *:nth-child(4) { animation-delay: .15s; }
+.stagger > *:nth-child(5) { animation-delay: .2s; }
+.stagger > *:nth-child(n+6) { animation-delay: .25s; }
+
+/* Brand gradient used by the logo, page icons, primary buttons and avatars. */
+.bg-brand-gradient { background-image: linear-gradient(135deg, var(--color-brand-500), var(--color-brand-600) 55%, var(--color-brand-700)); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

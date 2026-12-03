@@ -8,6 +8,7 @@ use App\Models\Invoice;
 use App\Models\Patient;
 use App\Models\Payment;
 use App\Services\BillingService;
+use App\Support\Tenancy\BranchContext;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -46,10 +47,14 @@ class DashboardController extends Controller
             ];
         }
 
+        $branch = app(BranchContext::class)->current();
+        $patients = fn () => Patient::query()->when($branch, fn ($q) => $q->where('branch_id', $branch));
+
         if ($user->hasPermission('patients.view')) {
             $out['patients'] = [
-                'total' => Patient::count(),
-                'new_this_month' => Patient::where('created_at', '>=', $monthStart)->count(),
+                // Patients registered in the current branch (patient files themselves are shared).
+                'total' => $patients()->count(),
+                'new_this_month' => $patients()->where('created_at', '>=', $monthStart)->count(),
             ];
         }
 

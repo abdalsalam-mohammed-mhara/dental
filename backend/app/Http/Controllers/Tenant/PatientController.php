@@ -6,6 +6,7 @@ use App\Http\Concerns\ListsResources;
 use App\Http\Controllers\Controller;
 use App\Models\Patient;
 use App\Services\AuditLogger;
+use App\Support\Tenancy\BranchContext;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,19 +18,30 @@ use Illuminate\Validation\ValidationException;
  * Patient registry (administrative data). Clinical records come in the next phase with
  * their own permission (medical_records.*) and access logging.
  * Route-model binding goes through the tenant scope, so another organization's patient is a 404.
+ *
+ * Branches: a patient file is SHARED by all branches of the organization (a patient may visit
+ * any branch and must not get a duplicate file). The list shows the patients registered in the
+ * user's current branch(es); a search looks across the organization so reception can find a
+ * returning patient. Appointments, invoices, lab orders etc. inside the file stay branch-scoped.
  */
 class PatientController extends Controller
 {
     use ListsResources;
 
-    public function __construct(protected AuditLogger $audit, protected TenantContext $tenant) {}
+    public function __construct(protected AuditLogger $audit, protected TenantContext $tenant, protected BranchContext $branches) {}
 
     public function index(Request $request): JsonResponse
     {
         $this->authorize('patients.view');
 
+        $query = Patient::with('branch:id,name');
+        $ids = $this->branches->visibleIds();
+        if ($ids !== null && trim((string) $request->query('search', '')) === '') {
+            $query->whereIn('branch_id', $ids);
+        }
+
         return response()->json($this->paginateList(
-            $request, Patient::with('branch:id,name'),
+            $request, $query,
             searchable: ['first_name', 'last_name', 'phone', 'file_number', 'national_id'],
             filterable: ['branch_id', 'gender'],
             sortable: ['first_name', 'created_at', 'file_number'],
@@ -57,7 +69,8 @@ class PatientController extends Controller
         $patient = DB::transaction(function () use ($data, $request) {
             $patient = new Patient($data);
             $patient->file_number = $data['file_number'] ?? $this->nextFileNumber();
-            $patient->branch_id ??= $request->user()->branch_id;
+            $patient->branch_id ??= $this->branches->defaultBranchId() ?? $request->user()->branch_id;
+            abort_unless($this->branches->allows($patient->branch_id), 403, 'لا تملك صلاحية العمل على هذا الفرع.');
             $patient->created_by = $request->user()->id;
             $patient->save();
 
@@ -72,7 +85,11 @@ class PatientController extends Controller
     {
         $this->authorize('patients.update');
         $original = $patient->getAttributes();
-        $patient->update($this->validated($request, $patient));
+        $data = $this->validated($request, $patient);
+        if (array_key_exists('branch_id', $data) && (int) $data['branch_id'] !== (int) $patient->branch_id) {
+            abort_unless($this->branches->allows($data['branch_id'] === null ? null : (int) $data['branch_id']), 403, 'لا تملك صلاحية العمل على هذا الفرع.');
+        }
+        $patient->update($data);
         $this->audit->logChanges('patient.updated', $patient, $original);
 
         return response()->json(['data' => $patient]);

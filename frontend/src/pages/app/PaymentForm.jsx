@@ -7,7 +7,7 @@ import { useAuth } from '../../lib/auth';
 import { Button, Checkbox, Field, Input, Modal, Select, Spinner, useToast } from '../../components/ui';
 import { PatientPicker } from '../../components/tenant';
 
-export const PAYMENT_METHODS = ['cash', 'card', 'bank_transfer', 'insurance', 'other'];
+export const PAYMENT_METHODS = ['cash', 'card', 'bank_transfer', 'cheque', 'insurance', 'other'];
 
 /**
  * Receive money from a patient. With no invoice ticked the server settles the oldest

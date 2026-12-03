@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\User;
 use App\Services\AppointmentService;
+use App\Support\Tenancy\BranchContext;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -92,8 +93,14 @@ class AppointmentController extends Controller
     {
         $this->authorize('appointments.view');
 
-        return response()->json(['data' => User::where('organization_id', $this->tenant->id())->where('is_active', true)
-            ->whereHas('roles', fn ($q) => $q->where('code', 'doctor'))->orderBy('name')->get(['id', 'name', 'branch_id'])]);
+        $query = User::where('organization_id', $this->tenant->id())->where('is_active', true)
+            ->whereHas('roles', fn ($q) => $q->where('code', 'doctor'));
+        // Only doctors who work in the branch(es) being viewed.
+        if (($ids = app(BranchContext::class)->visibleIds()) !== null) {
+            $query->whereHas('branches', fn ($q) => $q->whereIn('branches.id', $ids));
+        }
+
+        return response()->json(['data' => $query->orderBy('name')->get(['id', 'name', 'branch_id'])]);
     }
 
     protected function ensureVisible(Request $request, Appointment $appointment): void

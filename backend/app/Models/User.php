@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Collection;
 use Laravel\Sanctum\HasApiTokens;
 
 /**
@@ -56,6 +57,38 @@ class User extends Authenticatable
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class)->withoutGlobalScope(OrganizationScope::class);
+    }
+
+    /** Branches this staff member is assigned to (branch_id is the default one among them). */
+    public function branches(): BelongsToMany
+    {
+        return $this->belongsToMany(Branch::class)->withoutGlobalScope(OrganizationScope::class)->withTimestamps();
+    }
+
+    /** Org owner (or any role with `branches.all`): every branch of the organization. */
+    public function hasAllBranches(): bool
+    {
+        return $this->isStaff() && $this->hasPermission('branches.all');
+    }
+
+    /**
+     * Branches this staff member may open: every branch for `branches.all`, otherwise the
+     * ACTIVE assigned branches.
+     *
+     * @return Collection<int, Branch>
+     */
+    public function accessibleBranches()
+    {
+        if (! $this->isStaff() || ! $this->organization_id) {
+            return collect();
+        }
+
+        $query = Branch::withoutGlobalScope(OrganizationScope::class)->where('organization_id', $this->organization_id);
+        if (! $this->hasAllBranches()) {
+            $query->where('is_active', true)->whereIn('id', fn ($q) => $q->select('branch_id')->from('branch_user')->where('user_id', $this->id));
+        }
+
+        return $query->orderByDesc('is_main')->orderBy('name')->get(['id', 'name', 'code', 'is_main', 'is_active']);
     }
 
     public function roles(): BelongsToMany

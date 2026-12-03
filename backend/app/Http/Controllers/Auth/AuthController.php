@@ -146,6 +146,12 @@ class AuthController extends Controller
             'account_type' => $user->user_type,
             'permissions' => $user->permissionCodes(),
             'modules' => $org?->enabledModuleCodes() ?? [],
+            // Branch switcher: the branches this user may open (all of them for `branches.all`).
+            'all_branches' => $user->hasAllBranches(),
+            'branches' => $user->isStaff()
+                ? $user->accessibleBranches()->map(fn ($b) => ['id' => $b->id, 'name' => $b->name, 'code' => $b->code, 'is_main' => (bool) $b->is_main, 'is_active' => (bool) $b->is_active])->values()
+                : [],
+            'home_branch_id' => $user->isStaff() ? $user->branch_id : null,
             'organization' => $org ? [
                 'id' => $org->id,
                 'name' => $org->name,

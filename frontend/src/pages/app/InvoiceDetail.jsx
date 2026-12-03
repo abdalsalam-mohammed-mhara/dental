@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { ArrowRight, Ban, Banknote, Printer } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useResource } from '../../lib/hooks';
@@ -17,6 +17,15 @@ export default function InvoiceDetail() {
   const { money, date, dateTime, org } = useOrg();
   const inv = useResource(`/invoices/${id}`);
   const [modal, setModal] = useState(null);
+  const [sp, setSp] = useSearchParams();
+  const printed = useRef(false);
+  // ?print=1 (from the reception desk): print once the invoice is on screen.
+  useEffect(() => {
+    if (!inv.data || sp.get('print') !== '1' || printed.current) return;
+    printed.current = true;
+    setSp({}, { replace: true });
+    setTimeout(() => window.print(), 300);
+  }, [inv.data, sp, setSp]);
 
   if (inv.loading && !inv.data) return <LoadingBlock />;
   if (inv.error) return <ErrorState error={inv.error} onRetry={inv.reload} />;

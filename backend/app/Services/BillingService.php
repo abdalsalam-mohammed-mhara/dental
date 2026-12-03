@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Models\InsuranceClaim;
+use App\Models\InventoryItem;
 use App\Models\Invoice;
+use App\Models\InvoiceItem;
 use App\Models\Patient;
 use App\Models\Payment;
 use App\Models\PaymentAllocation;
@@ -35,7 +37,9 @@ class BillingService
         return DB::transaction(function () use ($data, $actor) {
             $patient = $this->lockPatient($data['patient_id']);
 
-            $lines = $this->withCommissionRates($this->buildLines($data['items'], $patient->id), $data['doctor_id'] ?? null);
+            $caseRate = isset($data['commission_rate']) && ! empty($data['doctor_id']) ? self::money(self::cents($data['commission_rate'])) : null;
+            $lines = $this->withCommissionRates($this->buildLines($data['items'], $patient->id), $data['doctor_id'] ?? null, $caseRate);
+            $lines = $this->spreadServicesDiscount($lines, self::cents($data['services_discount'] ?? 0));
             $subtotal = array_sum(array_column($lines, 'total_cents'));
             $discount = self::cents($data['discount'] ?? 0);
             $tax = self::cents($data['tax'] ?? 0);
@@ -45,7 +49,7 @@ class BillingService
             }
 
             $invoice = new Invoice([
-                'branch_id' => $data['branch_id'] ?? $actor->branch_id,
+                'branch_id' => $data['branch_id'] ?? null,
                 'patient_id' => $patient->id,
                 'appointment_id' => $data['appointment_id'] ?? null,
                 'doctor_id' => $data['doctor_id'] ?? null,
@@ -55,6 +59,7 @@ class BillingService
             ]);
             $invoice->forceFill([
                 'number' => $this->numbers->next('invoice', 'INV', $data['number_date'] ?? null), // number_date: internal callers only (legacy import)
+                'commission_rate' => $caseRate,
                 'subtotal' => self::money($subtotal),
                 'discount' => self::money($discount),
                 'tax' => self::money($tax),
@@ -66,9 +71,17 @@ class BillingService
 
             foreach ($lines as $line) {
                 $planItem = $line['plan_item'];
-                unset($line['total_cents'], $line['plan_item']);
+                $product = $line['product'] ?? null;
+                unset($line['total_cents'], $line['plan_item'], $line['product']);
                 $created = $invoice->items()->create($line);
                 $planItem?->forceFill(['invoice_item_id' => $created->id])->save();
+                // A product leaves the branch stock with the sale.
+                if ($product) {
+                    app(InventoryService::class)->move($product, [
+                        'type' => 'sale', 'quantity' => $line['quantity'], 'patient_id' => $patient->id,
+                        'invoice_id' => $invoice->id, 'reference' => $invoice->number,
+                    ], $actor);
+                }
             }
 
             if ($data['apply_credit'] ?? true) {
@@ -95,7 +108,7 @@ class BillingService
             }
 
             $payment = new Payment([
-                'branch_id' => $data['branch_id'] ?? $actor->branch_id,
+                'branch_id' => $data['branch_id'] ?? null,
                 'patient_id' => $patient->id,
                 'amount' => self::money($amount),
                 'method' => $data['method'],
@@ -144,6 +157,17 @@ class BillingService
             }
             if (InsuranceClaim::where('invoice_id', $invoice->id)->whereIn('status', InsuranceClaim::ACTIVE)->exists()) {
                 throw ValidationException::withMessages(['invoice' => 'على الفاتورة مطالبة تأمين قائمة. ألغِ المطالبة أولاً.']);
+            }
+
+            // Products sold on the invoice go back to stock.
+            foreach ($invoice->items()->where('kind', InvoiceItem::KIND_PRODUCT)->whereNotNull('inventory_item_id')->get() as $line) {
+                $product = InventoryItem::find($line->inventory_item_id);
+                if ($product) {
+                    app(InventoryService::class)->move($product, [
+                        'type' => 'sale_return', 'quantity' => $line->quantity, 'patient_id' => $invoice->patient_id,
+                        'invoice_id' => $invoice->id, 'reference' => $invoice->number, 'notes' => 'إلغاء الفاتورة: '.$reason,
+                    ], $actor);
+                }
             }
 
             $released = $invoice->allocations()->sum('amount');
@@ -258,6 +282,11 @@ class BillingService
 
                 continue;
             }
+            if (! empty($item['inventory_item_id'])) {
+                $lines[] = $this->productLine($item, $i);
+
+                continue;
+            }
             $service = isset($item['service_id']) ? $services->get($item['service_id']) : null;
             if (isset($item['service_id']) && ! $service) {
                 throw ValidationException::withMessages(["items.$i.service_id" => 'الخدمة غير موجودة.']);
@@ -276,6 +305,7 @@ class BillingService
             }
 
             $lines[] = [
+                'kind' => InvoiceItem::KIND_SERVICE,
                 'service_id' => $service?->id,
                 'description' => $description,
                 'quantity' => number_format($qtyHundredths / 100, 2, '.', ''),
@@ -297,6 +327,38 @@ class BillingService
      * Invoice line for a completed treatment-plan procedure, at the price the patient agreed
      * to. The row is locked so the same procedure cannot be billed twice concurrently.
      */
+    /**
+     * A discount on the services only (reception desk): spread over the service lines in
+     * proportion to their value, so products keep their full price and the doctor's share is
+     * worked out on what the services really earned.
+     */
+    protected function spreadServicesDiscount(array $lines, int $discount): array
+    {
+        if ($discount <= 0) {
+            return $lines;
+        }
+        $services = array_keys(array_filter($lines, fn ($l) => $l['kind'] === InvoiceItem::KIND_SERVICE && $l['total_cents'] > 0));
+        $base = array_sum(array_map(fn ($k) => $lines[$k]['total_cents'], $services));
+        if ($discount > $base) {
+            throw ValidationException::withMessages(['services_discount' => 'خصم الخدمات أكبر من قيمة الخدمات ('.self::money($base).').']);
+        }
+        $shares = array_map(fn ($k) => intdiv($discount * $lines[$k]['total_cents'], $base), $services);
+        $left = $discount - array_sum($shares);
+        // The rounding cents go to the lines that still have room, so the whole discount is used.
+        foreach ($services as $n => $k) {
+            $extra = min($left, $lines[$k]['total_cents'] - $shares[$n]);
+            $shares[$n] += $extra;
+            $left -= $extra;
+        }
+        foreach ($services as $n => $k) {
+            $lines[$k]['discount'] = self::money(self::cents($lines[$k]['discount']) + $shares[$n]);
+            $lines[$k]['total_cents'] -= $shares[$n];
+            $lines[$k]['total'] = self::money($lines[$k]['total_cents']);
+        }
+
+        return $lines;
+    }
+
     protected function planLine(int $id, int $patientId, int $i): array
     {
         $item = TreatmentPlanItem::lockForUpdate()->with('invoiceItem.invoice:id,status')->find($id);
@@ -314,6 +376,7 @@ class BillingService
         $discount = self::cents($item->discount);
 
         return [
+            'kind' => InvoiceItem::KIND_SERVICE,
             'service_id' => $item->service_id,
             'description' => $item->description,
             'quantity' => '1.00',
@@ -327,19 +390,63 @@ class BillingService
     }
 
     /**
-     * Freeze each line's doctor share: the service's own rate if it has one, else the doctor's.
-     * No doctor on the invoice → no commission (NULL). NULL with a doctor only exists on lines
-     * billed before rates were frozen.
+     * A retail product sold from the current branch's stock, at its sell price. The doctor never
+     * earns a share on it; its cost at sale is kept for the products profit report.
      */
-    protected function withCommissionRates(array $lines, ?int $doctorId): array
+    protected function productLine(array $item, int $i): array
+    {
+        $product = InventoryItem::lockForUpdate()->find($item['inventory_item_id']);
+        if (! $product || ! $product->is_product || ! $product->is_active) {
+            throw ValidationException::withMessages(["items.$i.inventory_item_id" => 'المنتج غير موجود في هذا الفرع أو غير متاح للبيع.']);
+        }
+        $qtyHundredths = (int) round(((float) ($item['quantity'] ?? 1)) * 100);
+        if ($qtyHundredths > InventoryService::hundredths($product->quantity)) {
+            throw ValidationException::withMessages(["items.$i.quantity" => "الكمية المتوفرة من {$product->name} هي ".InventoryService::fmt(InventoryService::hundredths($product->quantity)).' فقط.']);
+        }
+        if ($product->expires_on && $product->expires_on->isPast() && ! $product->expires_on->isToday()) {
+            throw ValidationException::withMessages(["items.$i.inventory_item_id" => "المنتج {$product->name} منتهي الصلاحية."]);
+        }
+        $unit = self::cents($item['unit_price'] ?? $product->sell_price ?? 0);
+        $gross = intdiv($qtyHundredths * $unit + 50, 100);
+        $lineDiscount = self::cents($item['discount'] ?? 0);
+        if ($lineDiscount > $gross) {
+            throw ValidationException::withMessages(["items.$i.discount" => 'خصم البند أكبر من قيمته.']);
+        }
+
+        return [
+            'kind' => InvoiceItem::KIND_PRODUCT,
+            'service_id' => null,
+            'inventory_item_id' => $product->id,
+            'description' => $item['description'] ?? $product->name,
+            'quantity' => InventoryService::fmt($qtyHundredths),
+            'unit_price' => self::money($unit),
+            'unit_cost' => $product->average_cost,
+            'discount' => self::money($lineDiscount),
+            'total' => self::money($gross - $lineDiscount),
+            'tooth_number' => null,
+            'total_cents' => $gross - $lineDiscount,
+            'plan_item' => null,
+            'product' => $product,
+            'fixed_commission_rate' => '0.00',
+        ];
+    }
+
+    /**
+     * Freeze each line's doctor share.
+     * - Case rate (chosen on the invoice, 35–70 %): every service line; products always 0.
+     * - Internal callers without a case rate keep the old rule: fixed rate, else the service's,
+     *   else the doctor's default.
+     * No doctor on the invoice → no commission (NULL).
+     */
+    protected function withCommissionRates(array $lines, ?int $doctorId, ?string $caseRate = null): array
     {
         $doctorRate = $doctorId ? User::whereKey($doctorId)->value('commission_rate') : null;
         $serviceRates = Service::withTrashed()->whereIn('id', array_filter(array_column($lines, 'service_id')))->pluck('commission_rate', 'id');
 
-        return array_map(function (array $line) use ($doctorId, $doctorRate, $serviceRates) {
+        return array_map(function (array $line) use ($doctorId, $doctorRate, $serviceRates, $caseRate) {
             $fixed = $line['fixed_commission_rate'] ?? null;
             unset($line['fixed_commission_rate']);
-            $line['commission_rate'] = $doctorId ? ($fixed ?? $serviceRates[$line['service_id']] ?? $doctorRate ?? '0.00') : null;
+            $line['commission_rate'] = $doctorId ? ($fixed ?? $caseRate ?? $serviceRates[$line['service_id']] ?? $doctorRate ?? '0.00') : null;
 
             return $line;
         }, $lines);

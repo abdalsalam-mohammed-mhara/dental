@@ -146,6 +146,11 @@ Route::prefix('v1')->group(function () {
                 Route::get('patients/{patient}/account', [Tenant\BillingController::class, 'patientAccount']);
                 Route::get('patients/{patient}/statement', [Tenant\BillingController::class, 'patientStatement']);
                 Route::get('patients/{patient}/unbilled-procedures', [Tenant\DentalController::class, 'unbilled']);
+
+                // Reception desk: services/products grid, doctor notices and one-step checkout.
+                Route::get('reception/catalog', [Tenant\ReceptionController::class, 'catalog']);
+                Route::get('reception/notices', [Tenant\ReceptionController::class, 'notices']);
+                Route::post('reception/checkout', [Tenant\ReceptionController::class, 'checkout']);
             });
 
             Route::middleware('module:finance')->group(function () {
@@ -174,6 +179,8 @@ Route::prefix('v1')->group(function () {
                 Route::patch('suppliers/{supplier}', [Tenant\InventoryController::class, 'updateSupplier']);
 
                 Route::get('inventory-items', [Tenant\InventoryController::class, 'items']);
+                // Products the cashier can put on an invoice (needs invoices.create, not inventory.view).
+                Route::get('sellable-products', [Tenant\InventoryController::class, 'sellable']);
                 Route::get('inventory-categories', [Tenant\InventoryController::class, 'categories']);
                 Route::post('inventory-items', [Tenant\InventoryController::class, 'storeItem']);
                 Route::patch('inventory-items/{item}', [Tenant\InventoryController::class, 'updateItem']);

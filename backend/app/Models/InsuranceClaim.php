@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToBranch;
 use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /** A claim to an insurer for one invoice. Number, status and amounts are set by InsuranceService. */
 class InsuranceClaim extends Model
 {
-    use BelongsToOrganization;
+    use BelongsToBranch, BelongsToOrganization;
 
     public const STATUSES = ['draft', 'submitted', 'approved', 'rejected', 'cancelled'];
 

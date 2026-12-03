@@ -79,14 +79,14 @@ class PatientPortalTest extends TestCase
         $this->getJson("/api/v1/patients/{$this->patientId}/portal")->assertJsonPath('data.activated', true)->assertJsonPath('data.is_active', true);
         $this->assertNotContains('salem@mail.test', collect($this->getJson('/api/v1/staff')->json('data'))->pluck('email'));
         $patientUser = User::where('email', 'salem@mail.test')->first();
-        $this->postJson('/api/v1/invoices', ['patient_id' => $this->patientId, 'doctor_id' => $patientUser->id, 'items' => [['description' => 'x', 'unit_price' => 1]]])
+        $this->postJson('/api/v1/invoices', ['patient_id' => $this->patientId, 'doctor_id' => $patientUser->id, 'commission_rate' => 50, 'items' => [['description' => 'x', 'unit_price' => 1]]])
             ->assertJsonValidationErrors('doctor_id');
     }
 
     public function test_patient_sees_only_own_data_and_no_staff_api(): void
     {
         $this->actingAsUser($this->owner);
-        $mine = $this->postJson('/api/v1/invoices', ['patient_id' => $this->patientId, 'doctor_id' => $this->doctor->id, 'notes' => 'ملاحظة داخلية',
+        $mine = $this->postJson('/api/v1/invoices', ['patient_id' => $this->patientId, 'doctor_id' => $this->doctor->id, 'commission_rate' => 50, 'notes' => 'ملاحظة داخلية',
             'items' => [['description' => 'كشف', 'unit_price' => 50]]])->assertCreated()->json('data.id');
         $theirs = $this->postJson('/api/v1/invoices', ['patient_id' => $this->otherPatientId, 'items' => [['description' => 'كشف', 'unit_price' => 70]]])->json('data.id');
         $this->postJson('/api/v1/payments', ['patient_id' => $this->patientId, 'amount' => 20, 'method' => 'cash'])->assertCreated();

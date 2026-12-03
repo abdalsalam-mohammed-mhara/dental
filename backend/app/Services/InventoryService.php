@@ -19,7 +19,7 @@ use Illuminate\Validation\ValidationException;
  */
 class InventoryService
 {
-    public const OUT = ['usage', 'waste', 'return', 'dispense'];
+    public const OUT = ['usage', 'waste', 'return', 'dispense', 'sale'];
 
     public function __construct(protected AuditLogger $audit, protected FinanceService $finance) {}
 
@@ -88,13 +88,25 @@ class InventoryService
                 'moved_at' => now(),
             ]);
             $movement->forceFill([
+                'branch_id' => $item->branch_id, // the item's branch, never the request input
                 'balance_after' => self::fmt($current + $delta),
                 'expense_id' => $expenseId,
                 'prescription_id' => $data['prescription_id'] ?? null, // internal callers only (PharmacyService)
+                'invoice_id' => $data['invoice_id'] ?? null, // internal callers only (BillingService)
                 'created_by' => $actor->id,
             ])->save();
 
-            $item->forceFill(['quantity' => self::fmt($current + $delta), 'average_cost' => BillingService::money($avg)])->save();
+            $itemUpdate = ['quantity' => self::fmt($current + $delta), 'average_cost' => BillingService::money($avg)];
+            if ($type === 'purchase') {
+                $itemUpdate['purchase_price'] = BillingService::money($unitCost);
+                // Nearest expiry: a new batch replaces it when the old stock was gone, otherwise the earlier date wins.
+                if (! empty($data['expires_on'])) {
+                    $new = substr((string) $data['expires_on'], 0, 10);
+                    $old = $item->expires_on?->toDateString();
+                    $itemUpdate['expires_on'] = ($current <= 0 || ! $old || $new < $old) ? $new : $old;
+                }
+            }
+            $item->forceFill($itemUpdate)->save();
             $this->audit->log("stock.{$type}", $item, $item->name, ['quantity' => self::fmt($current)], ['quantity' => self::fmt($current + $delta), 'movement_id' => $movement->id]);
 
             return $movement;

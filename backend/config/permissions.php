@@ -28,6 +28,7 @@ return [
         'core' => [
             'dashboard.view' => ['لوحة التحكم', 'Dashboard'],
             'branches.manage' => ['إدارة الفروع', 'Manage branches'],
+            'branches.all' => ['الوصول إلى كل الفروع', 'Access all branches'],
             'staff.view' => ['عرض الموظفين', 'View staff'],
             'staff.manage' => ['إدارة الموظفين', 'Manage staff'],
             'roles.manage' => ['إدارة الأدوار والصلاحيات', 'Manage roles'],

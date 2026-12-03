@@ -31,7 +31,7 @@ class PharmacyService
 
     public function create(Patient $patient, array $data, User $actor): Prescription
     {
-        return DB::transaction(function () use ($patient, $data, $actor) {
+        return DB::transaction(function () use ($patient, $data) {
             $ids = collect($data['items'])->pluck('inventory_item_id')->filter()->unique();
             $stock = InventoryItem::whereIn('id', $ids)->where('is_medication', true)->where('is_active', true)->get()->keyBy('id');
             if ($stock->count() !== $ids->count()) {
@@ -39,7 +39,7 @@ class PharmacyService
             }
 
             $rx = new Prescription([
-                'branch_id' => $data['branch_id'] ?? $actor->branch_id,
+                'branch_id' => $data['branch_id'] ?? null,
                 'patient_id' => $patient->id,
                 'doctor_id' => $data['doctor_id'] ?? null,
                 'notes' => $data['notes'] ?? null,

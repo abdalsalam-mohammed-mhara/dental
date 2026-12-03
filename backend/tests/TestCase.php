@@ -2,6 +2,7 @@
 
 namespace Tests;
 
+use App\Models\Branch;
 use App\Models\Organization;
 use App\Models\OrganizationType;
 use App\Models\Plan;
@@ -46,13 +47,16 @@ abstract class TestCase extends BaseTestCase
         return User::where('organization_id', $org->id)->whereHas('roles', fn ($q) => $q->where('code', 'org_owner'))->firstOrFail();
     }
 
-    protected function staff(Organization $org, string $role): User
+    /** A staff member assigned to the main branch (or the given branches; the first is their default). */
+    protected function staff(Organization $org, string $role, array $branchIds = []): User
     {
-        $user = new User(['name' => ucfirst($role), 'email' => $role.uniqid().'@org.test', 'password' => 'Password123']);
+        $branchIds = $branchIds ?: [Branch::withoutGlobalScopes()->where('organization_id', $org->id)->where('is_main', true)->value('id')];
+        $user = new User(['name' => ucfirst($role), 'email' => $role.uniqid().'@org.test', 'password' => 'Password123', 'branch_id' => $branchIds[0]]);
         $user->user_type = User::TYPE_STAFF;
         $user->organization_id = $org->id;
         $user->save();
         $user->roles()->attach(Role::forOrganization($org->id)->where('code', $role)->value('id'));
+        $user->branches()->sync($branchIds);
 
         return $user;
     }

@@ -29,7 +29,7 @@ export default function Dashboard() {
     <>
       <PageHeader title={t('nav_dashboard')} subtitle={t('app_name')} />
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="stagger grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi icon={Building2} label={t('kpi_orgs')} value={fmtNumber(k.organizations_total)} trend={k.growth_rate} sub={`${fmtNumber(k.organizations_new_this_month)} ${t('kpi_orgs_new')}`} />
         <Kpi icon={HeartPulse} label={t('kpi_orgs_active')} value={fmtNumber(k.organizations_active)} sub={`${fmtNumber(k.organizations_suspended)} ${t('kpi_suspended')}`} tone="sky" />
         <Kpi icon={Wallet} label={t('kpi_revenue_month')} value={money(k.revenue_this_month)} trend={k.revenue_growth_rate} sub={t('vs_last_month')} tone="violet" />

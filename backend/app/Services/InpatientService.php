@@ -37,7 +37,7 @@ class InpatientService
             $at = isset($data['admitted_at']) ? Carbon::parse($data['admitted_at']) : now();
 
             $admission = new Admission([
-                'branch_id' => $bed->ward->branch_id ?? $actor->branch_id,
+                'branch_id' => $bed->ward->branch_id ?? null,
                 'patient_id' => $patient->id,
                 'doctor_id' => $data['doctor_id'] ?? null,
                 'reason' => $data['reason'] ?? null,

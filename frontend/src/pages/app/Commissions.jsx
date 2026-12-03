@@ -61,8 +61,7 @@ export default function Commissions() {
       {res.error ? <ErrorState error={res.error} onRetry={res.reload} /> : !r ? <LoadingBlock /> : own ? (
         <Card bodyClassName="p-0">
           {doctor && (
-            <div className="grid grid-cols-2 gap-4 border-b border-slate-100 p-4 sm:grid-cols-4 sm:p-5">
-              <Stat label={t('commission_rate')} value={doctor.rate != null ? `${Number(doctor.rate)}%` : '—'} />
+            <div className="grid grid-cols-2 gap-4 border-b border-slate-100 p-4 sm:grid-cols-3 sm:p-5">
               <Stat label={t('r_collected')} value={money(doctor.collected)} />
               <Stat label={t('commission_base')} value={money(doctor.base)} />
               <Stat label={t('commission_due')} value={money(doctor.commission)} strong />
@@ -112,7 +111,6 @@ export default function Commissions() {
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold text-slate-500">
                     <th className="px-5 py-2.5 text-start">{t('doctor')}</th>
-                    <th className="px-3 py-2.5 text-end">{t('commission_rate')}</th>
                     <th className="px-3 py-2.5 text-end">{t('r_count')}</th>
                     <th className="px-3 py-2.5 text-end">{t('r_collected')}</th>
                     <th className="px-3 py-2.5 text-end">{t('commission_base')}</th>
@@ -123,7 +121,6 @@ export default function Commissions() {
                   {r.doctors.map((d) => (
                     <tr key={d.doctor_id} className="cursor-pointer hover:bg-slate-50" onClick={() => setDoctorId(d.doctor_id)}>
                       <td className="px-5 py-2.5 font-medium text-brand-700">{d.name}</td>
-                      <td className="num px-3 py-2.5 text-end text-slate-600">{d.rate != null ? `${Number(d.rate)}%` : '—'}</td>
                       <td className="num px-3 py-2.5 text-end text-slate-600">{d.invoice_count}</td>
                       <td className="num px-3 py-2.5 text-end">{money(d.collected)}</td>
                       <td className="num px-3 py-2.5 text-end text-slate-600">{money(d.base)}</td>

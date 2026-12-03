@@ -26,7 +26,7 @@ class TherapyService
     public function create(string $kind, Patient $patient, array $data, User $actor): TherapyCourse
     {
         return DB::transaction(function () use ($kind, $patient, $data, $actor) {
-            $course = new TherapyCourse([...$data, 'patient_id' => $patient->id, 'branch_id' => $data['branch_id'] ?? $actor->branch_id]);
+            $course = new TherapyCourse([...$data, 'patient_id' => $patient->id, 'branch_id' => $data['branch_id'] ?? null]);
             $course->forceFill([
                 'kind' => $kind,
                 'number' => $this->numbers->next("therapy_{$kind}", $kind === 'physio' ? 'PT' : 'AES'),

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToBranch;
 use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,7 +10,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /** A cash box or bank account. Its balance is computed (see FinanceService::balances). */
 class CashAccount extends Model
 {
-    use BelongsToOrganization;
+    use BelongsToBranch, BelongsToOrganization;
+
+    /** branch_id NULL = shared by every branch of the organization. */
+    protected bool $sharedWithoutBranch = true;
 
     public const TYPES = ['cash', 'bank'];
 

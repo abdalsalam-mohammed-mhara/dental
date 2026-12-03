@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Banknote, Download, FileText, Printer, Receipt, Scale, Wallet } from 'lucide-react';
+import { Banknote, Download, FileText, Package, Printer, Receipt, Scale, Stethoscope, TrendingUp, Wallet } from 'lucide-react';
 import { useResource } from '../../lib/hooks';
 import { useI18n } from '../../lib/i18n';
 import { useOrg } from '../../lib/org';
@@ -53,6 +53,10 @@ export default function Reports() {
       [t('r_collected'), r.summary.collected, t('r_receipts_n', { n: r.summary.receipt_count })],
       [t('r_expenses'), r.summary.expenses],
       [t('r_net'), r.summary.net],
+      [t('r_services_revenue'), r.summary.services_revenue],
+      [t('r_products_revenue'), r.summary.products_revenue],
+      [t('r_products_cost'), r.summary.products_cost],
+      [t('r_products_profit'), r.summary.products_profit],
       [t('r_outstanding'), r.outstanding.total, t('r_invoices_n', { n: r.outstanding.invoice_count })],
       [],
       [t('r_by_method'), t('r_count'), t('amount')],
@@ -66,6 +70,9 @@ export default function Reports() {
       [],
       [t('r_by_service'), t('qty'), t('amount')],
       ...r.by_service.map((x) => [x.name, x.quantity, x.total]),
+      [],
+      [t('r_by_product'), t('qty'), t('amount')],
+      ...(r.by_product || []).map((x) => [x.name, x.quantity, x.total]),
       [],
       [t('r_aging'), t('amount')],
       ...Object.entries(r.outstanding.buckets).map(([k, v]) => [t(`aging_${k}`), v]),
@@ -112,13 +119,20 @@ export default function Reports() {
       />
       {res.error ? <ErrorState error={res.error} onRetry={res.reload} /> : !r ? <LoadingBlock /> : (
         <div className={res.loading ? 'opacity-60 transition-opacity' : ''}>
-          <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="stagger mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Kpi icon={FileText} label={t('r_invoiced')} value={money(r.summary.invoiced)} sub={`${t('r_invoices_n', { n: r.summary.invoice_count })} · ${t('r_discounts')}: ${money(r.summary.discounts)}`} />
             <Kpi icon={Banknote} label={t('r_collected')} value={money(r.summary.collected)} sub={t('r_receipts_n', { n: r.summary.receipt_count })} tone="sky" />
             <Kpi icon={Wallet} label={t('r_expenses')} value={money(r.summary.expenses)} tone="rose" />
             <Kpi icon={Scale} label={t('r_net')} value={money(r.summary.net)} sub={t('r_net_hint')} tone="violet" />
           </div>
           <p className="mb-4 text-xs leading-5 text-slate-500">{t('r_basis_hint')}</p>
+
+          {/* Services and retail products are never mixed: products pay no doctor share. */}
+          <div className="stagger mb-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <Kpi icon={Stethoscope} label={t('r_services_revenue')} value={money(r.summary.services_revenue)} sub={t('r_services_revenue_hint')} />
+            <Kpi icon={Package} label={t('r_products_revenue')} value={money(r.summary.products_revenue)} sub={`${t('r_products_cost')}: ${money(r.summary.products_cost)}`} tone="amber" />
+            <Kpi icon={TrendingUp} label={t('r_products_profit')} value={money(r.summary.products_profit)} sub={t('r_products_profit_hint')} tone="sky" />
+          </div>
 
           <div className="mb-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
             <Card title={t('r_daily_collected')}><TrendChart kind="bar" format={money} rows={daily('collected')} /></Card>
@@ -149,7 +163,14 @@ export default function Reports() {
               <BreakdownTable
                 empty={t('no_data_period')}
                 head={[t('service'), t('qty'), t('amount'), t('r_share')]}
-                rows={r.by_service.map((x) => [x.name, x.quantity, money(x.total), share(x.total, r.summary.invoiced)])}
+                rows={r.by_service.map((x) => [x.name, x.quantity, money(x.total), share(x.total, r.summary.services_revenue)])}
+              />
+            </Card>
+            <Card title={t('r_by_product')}>
+              <BreakdownTable
+                empty={t('no_data_period')}
+                head={[t('product'), t('qty'), t('amount'), t('r_share')]}
+                rows={(r.by_product || []).map((x) => [x.name, x.quantity, money(x.total), share(x.total, r.summary.products_revenue)])}
               />
             </Card>
           </div>

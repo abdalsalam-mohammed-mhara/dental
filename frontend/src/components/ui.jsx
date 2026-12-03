@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, ChevronsUpDown, ArrowDown, ArrowUp, Inbox, Loader2, Search, X, XCircle } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import { useI18n } from '../lib/i18n';
 import { ApiError } from '../lib/api';
 
@@ -9,7 +10,7 @@ export const cx = (...c) => c.filter(Boolean).join(' ');
 
 const variants = {
   primary: 'bg-brand-600 text-white hover:bg-brand-700 focus-visible:ring-brand-500 shadow-sm',
-  secondary: 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 focus-visible:ring-slate-400',
+  secondary: 'bg-white text-brand-700 border border-brand-200 hover:bg-brand-50 hover:border-brand-300 focus-visible:ring-brand-400',
   danger: 'bg-rose-600 text-white hover:bg-rose-700 focus-visible:ring-rose-500 shadow-sm',
   ghost: 'text-slate-600 hover:bg-slate-100 focus-visible:ring-slate-400',
   'danger-ghost': 'text-rose-600 hover:bg-rose-50 focus-visible:ring-rose-400',
@@ -19,7 +20,7 @@ export function Button({ variant = 'primary', size = 'md', loading, icon: Icon, 
   return (
     <button
       className={cx(
-        'inline-flex items-center justify-center gap-2 rounded-lg font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap',
+        'inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-all duration-150 active:scale-[.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap',
         size === 'sm' ? 'h-8 px-3 text-sm' : size === 'icon' ? 'h-9 w-9' : 'h-10 px-4 text-sm',
         variants[variant],
         className,
@@ -37,10 +38,10 @@ export function Button({ variant = 'primary', size = 'md', loading, icon: Icon, 
 
 export function Card({ title, actions, className, bodyClassName, children }) {
   return (
-    <section className={cx('rounded-xl border border-slate-200 bg-white shadow-sm', className)}>
+    <section className={cx('rounded-xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md hover:shadow-slate-200/70', className)}>
       {(title || actions) && (
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 sm:px-5">
-          <h2 className="font-semibold text-slate-800">{title}</h2>
+          <h2 className="flex items-center gap-2 font-semibold text-slate-800"><span className="h-4 w-1 rounded-full bg-brand-gradient" aria-hidden="true" />{title}</h2>
           <div className="flex flex-wrap items-center gap-2">{actions}</div>
         </header>
       )}
@@ -49,13 +50,27 @@ export function Card({ title, actions, className, bodyClassName, children }) {
   );
 }
 
-export function PageHeader({ title, subtitle, actions, back }) {
+/** The icon of the current section (set by the layout from its nav), shown beside every page title. */
+export const PageIconContext = createContext(null);
+
+export function PageHeader({ title, subtitle, actions, back, icon }) {
+  const contextIcon = useContext(PageIconContext);
+  const Icon = icon || contextIcon;
   return (
     <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
         {back}
-        <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
+        <div className="flex items-center gap-3">
+          {Icon && (
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-gradient text-white shadow-md shadow-brand-500/30 animate-pop sm:h-11 sm:w-11">
+              <Icon className="h-5 w-5" />
+            </span>
+          )}
+          <div className="min-w-0">
+            <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">{title}</h1>
+            {subtitle && <p className="mt-0.5 text-sm text-slate-500">{subtitle}</p>}
+          </div>
+        </div>
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -220,20 +235,23 @@ export function Modal({ open, onClose, title, children, footer, size = 'md' }) {
   if (!open) return null;
   const width = { sm: 'sm:max-w-md', md: 'sm:max-w-lg', lg: 'sm:max-w-2xl', xl: 'sm:max-w-4xl' }[size];
 
-  return (
+  // Rendered at <body> level: a transformed/animated ancestor (page transitions) would otherwise
+  // become the containing block of `position: fixed` and clip the dialog to the page area.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true">
-      <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-[1px]" onClick={onClose} />
-      <div className={cx('relative flex max-h-[92vh] w-full flex-col rounded-t-2xl bg-white shadow-xl sm:rounded-2xl', width)}>
-        <header className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+      <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px] animate-fade" onClick={onClose} />
+      <div className={cx('relative flex max-h-[92dvh] w-full min-w-0 flex-col rounded-t-2xl bg-white shadow-xl animate-pop sm:rounded-2xl', width)}>
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-4 py-3.5 sm:px-5 sm:py-4">
           <h3 className="text-base font-semibold text-slate-900">{title}</h3>
           <button onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600" aria-label={t('close')}>
             <X className="h-5 w-5" />
           </button>
         </header>
-        <div className="scroll-thin overflow-y-auto px-5 py-4">{children}</div>
-        {footer && <footer className="flex flex-wrap justify-end gap-2 border-t border-slate-100 px-5 py-3">{footer}</footer>}
+        <div className="scroll-thin min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">{children}</div>
+        {footer && <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-slate-100 px-4 py-3 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:px-5">{footer}</footer>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -320,7 +338,7 @@ export function DataTable({ columns, rows, loading, error, onRetry, sort, onSort
     <div className={cx('scroll-thin -mx-4 overflow-x-auto sm:-mx-5', loading && 'opacity-60')}>
       <table className="w-full min-w-[640px] text-sm">
         <thead>
-          <tr className="border-b border-slate-200 bg-slate-50/70 text-start text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <tr className="border-b border-brand-100 bg-brand-50/80 text-start text-xs font-semibold uppercase tracking-wide text-brand-800">
             {columns.map((c) => (
               <th key={c.key} className={cx('px-4 py-2.5 text-start font-semibold first:ps-4 sm:first:ps-5 last:pe-4 sm:last:pe-5', c.className)}>
                 {c.sortable && onSort ? (

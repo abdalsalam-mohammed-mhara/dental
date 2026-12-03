@@ -77,6 +77,7 @@ class InpatientController extends Controller
     public function updateBed(Request $request, Bed $bed): JsonResponse
     {
         $this->authorize('inpatient.manage');
+        abort_unless($bed->ward()->exists(), 404); // the ward (and so the bed) is in another branch
         $data = $request->validate([
             'code' => ['sometimes', 'string', 'max:30', Rule::unique('beds', 'code')->where('ward_id', $bed->ward_id)->ignore($bed->id)],
             'is_active' => ['sometimes', 'boolean'],

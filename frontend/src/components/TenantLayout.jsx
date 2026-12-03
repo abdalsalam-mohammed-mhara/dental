@@ -1,4 +1,4 @@
-import { Activity, Banknote, BarChart3, BedDouble, Boxes, Building, CalendarDays, FileText, FlaskConical, Gauge, KeyRound, Landmark, LifeBuoy, Lock, Percent, Pill, ReceiptText, Settings, ShieldCheck, Sparkles, Stethoscope, Truck, Users, UsersRound } from 'lucide-react';
+import { Activity, Armchair, Banknote, BarChart3, BedDouble, Boxes, Building, CalendarDays, FileText, FlaskConical, Gauge, KeyRound, Landmark, LifeBuoy, Lock, Percent, Pill, ReceiptText, Settings, ShieldCheck, Sparkles, Stethoscope, Truck, Users, UsersRound } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../lib/i18n';
 import { roleName, useOrg } from '../lib/org';
@@ -10,6 +10,7 @@ import { Button } from './ui';
 const NAV = [
   { group: 'nav_group_main', items: [
     { to: '/app', end: true, icon: Gauge, label: 'tnav_home' },
+    { to: '/app/reception', icon: Armchair, label: 'tnav_reception', perm: 'invoices.create', module: 'dental_chart' },
     { to: '/app/appointments', icon: CalendarDays, label: 'tnav_appointments', perm: 'appointments.view' },
     { to: '/app/patients', icon: UsersRound, label: 'tnav_patients', perm: 'patients.view' },
     { to: '/app/pharmacy', icon: Pill, label: 'tnav_pharmacy', perm: ['pharmacy.manage', 'prescriptions.write'] },
@@ -61,14 +62,15 @@ function Blocked({ reason }) {
 }
 
 export default function TenantLayout() {
-  const { can } = useAuth();
+  const { can, context } = useAuth();
+  const modules = context?.modules || [];
   const { t } = useI18n();
   const { org, date } = useOrg();
 
   if (org?.status === 'suspended') return <Blocked reason="suspended" />;
   if (org && !org.subscription_valid) return <Blocked reason="expired" />;
 
-  const nav = NAV.map((s) => ({ ...s, items: s.items.filter((i) => !i.perm || [].concat(i.perm).some(can)) }));
+  const nav = NAV.map((s) => ({ ...s, items: s.items.filter((i) => (!i.perm || [].concat(i.perm).some(can)) && (!i.module || modules.includes(i.module))) }));
   const endsAt = org?.subscription_ends_at ? new Date(org.subscription_ends_at) : null;
   const daysLeft = endsAt ? Math.ceil((endsAt - Date.now()) / 86400000) : null;
   const banner = daysLeft !== null && daysLeft <= 7 && (

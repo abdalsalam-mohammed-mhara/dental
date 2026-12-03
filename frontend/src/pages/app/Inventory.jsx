@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, ArrowDownUp, Boxes, Coins, History, Pencil, Plus } from 'lucide-react';
+import { AlertTriangle, ArrowDownUp, Boxes, CalendarClock, Coins, History, Package, Pencil, Plus } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useForm, useList, useResource } from '../../lib/hooks';
 import { useI18n } from '../../lib/i18n';
@@ -12,8 +12,16 @@ import { EXPENSE_METHODS } from './Expenses';
 
 export const UNITS = ['piece', 'box', 'pack', 'bottle', 'tube', 'ml', 'g', 'kit'];
 const MOVE_TYPES = ['purchase', 'usage', 'adjustment', 'return', 'waste'];
-const MOVE_TONES = { purchase: 'green', usage: 'blue', adjustment: 'violet', return: 'amber', waste: 'red', dispense: 'brand' };
+const MOVE_TONES = { purchase: 'green', usage: 'blue', adjustment: 'violet', return: 'amber', waste: 'red', dispense: 'brand', sale: 'brand', sale_return: 'slate' };
 const qty = (v) => Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+
+/** expired | soon (within the warning window) | null */
+function expiryState(x, days = 60) {
+  if (!x.expires_on || Number(x.quantity) <= 0) return null;
+  const today = new Date().toISOString().slice(0, 10);
+  const soon = new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+  return x.expires_on < today ? 'expired' : x.expires_on <= soon ? 'soon' : null;
+}
 
 /** Stock items. Quantities change only through recorded movements. */
 export default function Inventory() {
@@ -26,13 +34,18 @@ export default function Inventory() {
   const canManage = can('inventory.manage');
   const summary = list.raw?.summary;
   const low = list.params.low === '1';
+  const expiring = list.params.expiring === '1';
+  const days = summary?.expiry_warning_days || 60;
   const done = () => { setModal(null); list.reload(); };
 
   const columns = [
     { key: 'name', label: t('item'), sortable: true, render: (x) => (
       <div className="min-w-0">
-        <p className="truncate font-medium text-slate-900">{x.name}</p>
-        <p className="truncate text-xs text-slate-500">{[x.sku, x.category].filter(Boolean).join(' · ') || '—'}</p>
+        <p className="flex items-center gap-1.5 truncate font-medium text-slate-900">
+          {x.is_product && <Package className="h-3.5 w-3.5 shrink-0 text-amber-600" />}{x.name}
+          {x.is_product && <Badge tone="amber">{t('product')}</Badge>}
+        </p>
+        <p className="truncate text-xs text-slate-500">{[x.brand, x.sku, x.barcode, x.category].filter(Boolean).join(' · ') || '—'}</p>
       </div>
     ) },
     { key: 'quantity', label: t('in_stock'), sortable: true, render: (x) => {
@@ -46,7 +59,19 @@ export default function Inventory() {
       );
     } },
     { key: 'min_quantity', label: t('min_quantity'), render: (x) => <span className="num text-slate-600">{qty(x.min_quantity)}</span> },
-    { key: 'average_cost', label: t('average_cost'), className: 'text-end', render: (x) => <span className="num text-slate-700">{money(x.average_cost)}</span> },
+    { key: 'average_cost', label: t('purchase_price'), className: 'text-end', render: (x) => (
+      <div className="text-end">
+        <p className="num text-slate-700">{money(x.purchase_price ?? x.average_cost)}</p>
+        {x.purchase_price != null && Number(x.purchase_price) !== Number(x.average_cost) && <p className="num text-[11px] text-slate-400">{t('average_cost')}: {money(x.average_cost)}</p>}
+      </div>
+    ) },
+    { key: 'sell_price', label: t('sell_price'), className: 'text-end', render: (x) => <span className="num font-medium text-brand-700">{x.sell_price != null ? money(x.sell_price) : '—'}</span> },
+    { key: 'expires_on', label: t('expires_on'), sortable: true, render: (x) => {
+      const st = expiryState(x, days);
+      return x.expires_on
+        ? <span className="inline-flex items-center gap-1.5"><span className={`num ${st === 'expired' ? 'font-semibold text-rose-600' : st === 'soon' ? 'font-semibold text-amber-700' : 'text-slate-600'}`}>{x.expires_on}</span>{st && <Badge tone={st === 'expired' ? 'red' : 'amber'}>{t(st === 'expired' ? 'expired' : 'expiring_soon')}</Badge>}</span>
+        : <span className="text-slate-400">—</span>;
+    } },
     { key: 'value', label: t('stock_value'), className: 'text-end', render: (x) => <span className="num font-medium">{money(Number(x.quantity) * Number(x.average_cost))}</span> },
     { key: 'is_active', label: t('status'), render: (x) => <ActiveBadge active={x.is_active} /> },
     { key: 'act', label: <span className="sr-only">{t('actions')}</span>, render: (x) => (
@@ -62,9 +87,10 @@ export default function Inventory() {
     <>
       <PageHeader title={t('tnav_inventory')} actions={canManage && <Button icon={Plus} onClick={() => setModal({ type: 'item' })}>{t('item_new')}</Button>} />
       {summary && (
-        <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <Kpi icon={Boxes} label={t('items_count')} value={summary.items} />
+        <div className="stagger mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <Kpi icon={Boxes} label={t('items_count')} value={summary.items} sub={`${t('products_count')}: ${summary.products ?? 0}`} />
           <Kpi icon={AlertTriangle} label={t('low_stock_count')} value={summary.low_stock} tone={summary.low_stock ? 'rose' : 'brand'} />
+          <Kpi icon={CalendarClock} label={t('expiring_count', { n: days })} value={summary.expiring_soon ?? 0} sub={summary.expired ? `${t('expired')}: ${summary.expired}` : null} tone={summary.expired ? 'rose' : summary.expiring_soon ? 'amber' : 'brand'} />
           <Kpi icon={Coins} label={t('stock_value')} value={money(summary.stock_value)} tone="violet" />
         </div>
       )}
@@ -80,7 +106,13 @@ export default function Inventory() {
             <option value="1">{t('active')}</option>
             <option value="0">{t('inactive')}</option>
           </Select>
+          <Select className="sm:w-40" value={list.params['filter.is_product'] ?? ''} onChange={(e) => list.setParam('filter.is_product', e.target.value)} aria-label={t('item_kind')}>
+            <option value="">{t('item_kind')}: {t('all')}</option>
+            <option value="1">{t('products_only')}</option>
+            <option value="0">{t('supplies_only')}</option>
+          </Select>
           <Checkbox checked={low} onChange={(on) => list.setParam('low', on ? '1' : '')} label={t('low_stock_only')} />
+          <Checkbox checked={expiring} onChange={(on) => list.setParam('expiring', on ? '1' : '')} label={t('expiring_only')} />
         </div>
         <DataTable
           columns={columns}
@@ -91,7 +123,7 @@ export default function Inventory() {
           sort={list.params.sort}
           onSort={(s) => list.setParam('sort', s)}
           onRowClick={(x) => setModal({ type: 'history', item: x })}
-          empty={!list.params.search && !low && !list.params['filter.category'] ? <EmptyState title={t('inventory_empty')} hint={t('inventory_empty_hint')} /> : undefined}
+          empty={!list.params.search && !low && !expiring && !list.params['filter.category'] ? <EmptyState title={t('inventory_empty')} hint={t('inventory_empty_hint')} /> : undefined}
         />
         <Pagination meta={list.meta} onPage={(p) => list.setParam('page', p)} />
       </Card>
@@ -114,12 +146,13 @@ function ItemFormModal({ open, item, categories, onClose, onSaved }) {
     if (!open) return;
     form.setErrors({});
     form.setValues(item
-      ? { name: item.name, sku: item.sku || '', category: item.category || '', unit: item.unit, min_quantity: item.min_quantity, is_active: item.is_active, notes: item.notes || '', is_medication: !!item.is_medication, sell_price: item.sell_price ?? '' }
-      : { name: '', sku: '', category: '', unit: 'piece', min_quantity: '0', is_active: true, notes: '', is_medication: false, sell_price: '' });
+      ? { name: item.name, sku: item.sku || '', barcode: item.barcode || '', brand: item.brand || '', category: item.category || '', unit: item.unit, min_quantity: item.min_quantity, is_active: item.is_active, notes: item.notes || '', is_medication: !!item.is_medication, is_product: !!item.is_product, sell_price: item.sell_price ?? '', expires_on: item.expires_on || '' }
+      : { name: '', sku: '', barcode: '', brand: '', category: '', unit: 'piece', min_quantity: '0', is_active: true, notes: '', is_medication: false, is_product: false, sell_price: '', expires_on: '' });
   }, [open, item]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const submit = async () => {
-    const body = { ...v, sku: v.sku || null, category: v.category || null, notes: v.notes || null, min_quantity: v.min_quantity || 0, sell_price: v.is_medication && v.sell_price !== '' ? v.sell_price : null };
+    const sells = v.is_medication || v.is_product;
+    const body = { ...v, sku: v.sku || null, barcode: v.barcode || null, brand: v.brand || null, category: v.category || null, notes: v.notes || null, min_quantity: v.min_quantity || 0, sell_price: sells && v.sell_price !== '' ? v.sell_price : null, expires_on: v.expires_on || null };
     try {
       await form.submit(() => (item ? api.patch(`/inventory-items/${item.id}`, body) : api.post('/inventory-items', body)));
       toast.success(t('item_saved'));
@@ -143,8 +176,20 @@ function ItemFormModal({ open, item, categories, onClose, onSaved }) {
         </Field>
         <Field label={t('min_quantity')} error={form.errors.min_quantity}><Input type="number" min="0" step="0.01" dir="ltr" value={v.min_quantity ?? ''} onChange={(e) => form.set('min_quantity', e.target.value)} /></Field>
         {item && <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600 sm:col-span-2">{t('current_qty', { q: `${qty(item.quantity)} ${t(`unit_${item.unit}`)}` })} — {t('quantity_locked_hint')}</p>}
+        <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3 sm:col-span-2">
+          <Checkbox checked={!!v.is_product} onChange={(x) => form.set('is_product', x)} label={t('is_product')} hint={t('is_product_hint')} />
+          {v.is_product && (
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label={t('sell_price')} required error={form.errors.sell_price}><Input type="number" min="0" step="0.01" dir="ltr" value={v.sell_price ?? ''} onChange={(e) => form.set('sell_price', e.target.value)} /></Field>
+              <Field label={t('brand')} hint={t('optional')} error={form.errors.brand}><Input value={v.brand || ''} onChange={(e) => form.set('brand', e.target.value)} /></Field>
+              <Field label={t('barcode')} hint={t('optional')} error={form.errors.barcode}><Input dir="ltr" value={v.barcode || ''} onChange={(e) => form.set('barcode', e.target.value)} /></Field>
+              <Field label={t('expires_on')} hint={t('expires_on_hint')} error={form.errors.expires_on}><Input type="date" dir="ltr" value={v.expires_on || ''} onChange={(e) => form.set('expires_on', e.target.value)} /></Field>
+              {item?.purchase_price != null && <p className="text-xs text-slate-600 sm:col-span-2">{t('purchase_price')}: <b className="num">{item.purchase_price}</b> — {t('purchase_price_hint')}</p>}
+            </div>
+          )}
+        </div>
         {pharmacy && <Checkbox checked={!!v.is_medication} onChange={(x) => form.set('is_medication', x)} label={t('is_medication')} hint={t('is_medication_hint')} />}
-        {pharmacy && v.is_medication && <Field label={t('sell_price')} hint={t('optional')} error={form.errors.sell_price}><Input type="number" min="0" step="0.01" dir="ltr" value={v.sell_price ?? ''} onChange={(e) => form.set('sell_price', e.target.value)} /></Field>}
+        {pharmacy && v.is_medication && !v.is_product && <Field label={t('sell_price')} hint={t('optional')} error={form.errors.sell_price}><Input type="number" min="0" step="0.01" dir="ltr" value={v.sell_price ?? ''} onChange={(e) => form.set('sell_price', e.target.value)} /></Field>}
         {item && <Checkbox checked={!!v.is_active} onChange={(x) => form.set('is_active', x)} label={t('active')} />}
         <Field label={t('notes')} className="sm:col-span-2"><Textarea className="min-h-[60px]" value={v.notes || ''} onChange={(e) => form.set('notes', e.target.value)} /></Field>
       </div>

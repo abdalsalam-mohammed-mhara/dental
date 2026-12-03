@@ -31,7 +31,7 @@ class AppointmentService
             $this->ensureFree($data['doctor_id'], $data['patient_id'], $start, $end);
 
             $appointment = new Appointment([
-                'branch_id' => $data['branch_id'] ?? $actor->branch_id,
+                'branch_id' => $data['branch_id'] ?? null,
                 'patient_id' => $data['patient_id'],
                 'doctor_id' => $data['doctor_id'],
                 'service_id' => $data['service_id'] ?? null,

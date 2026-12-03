@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Navigate } from 'react-router';
-import { Languages, ShieldCheck } from 'lucide-react';
+import { Activity, CalendarCheck, HeartPulse, Languages, Pill, Stethoscope, Syringe } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../lib/i18n';
 import { Button, Checkbox, Field, Input, errorMessage } from '../components/ui';
@@ -29,13 +29,23 @@ export default function Login() {
 
   return (
     <div className="flex min-h-full">
-      <div className="relative hidden flex-1 overflow-hidden bg-gradient-to-br from-brand-700 via-brand-600 to-teal-500 lg:block">
+      <div className="relative hidden flex-1 overflow-hidden bg-gradient-to-br from-brand-700 via-brand-500 to-amber-400 lg:block">
         <div className="absolute -start-24 -top-24 h-96 w-96 rounded-full bg-white/10" />
         <div className="absolute -bottom-32 -end-16 h-[28rem] w-[28rem] rounded-full bg-white/5" />
-        <div className="relative flex h-full flex-col justify-end p-12 text-white">
-          <ShieldCheck className="mb-6 h-12 w-12 opacity-90" />
+        {/* Decorative floating medical icons */}
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 text-white/25">
+          <Stethoscope className="absolute start-[12%] top-[14%] h-16 w-16 animate-float" />
+          <Pill className="absolute end-[16%] top-[22%] h-12 w-12 animate-float-slow [animation-delay:-2s]" />
+          <Syringe className="absolute start-[58%] top-[42%] h-10 w-10 animate-float [animation-delay:-3s]" />
+          <CalendarCheck className="absolute end-[30%] top-[8%] h-9 w-9 animate-float-slow [animation-delay:-5s]" />
+          <Activity className="absolute start-[30%] top-[34%] h-11 w-11 animate-float-slow [animation-delay:-1s]" />
+        </div>
+        <div className="relative flex h-full flex-col justify-end p-12 text-white animate-page">
+          <span className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/30 backdrop-blur animate-glow">
+            <HeartPulse className="h-9 w-9" />
+          </span>
           <h2 className="text-3xl font-bold leading-snug">{t('app_name')}</h2>
-          <p className="mt-3 max-w-md text-white/80">{t('login_tagline')}</p>
+          <p className="mt-3 max-w-md text-white/85">{t('login_tagline')}</p>
         </div>
       </div>
 
@@ -46,9 +56,9 @@ export default function Login() {
           </button>
         </div>
         <div className="flex flex-1 items-center justify-center px-4 pb-16">
-          <form onSubmit={onSubmit} className="w-full max-w-sm">
+          <form onSubmit={onSubmit} className="w-full max-w-sm animate-page">
             <div className="mb-8 lg:hidden">
-              <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-brand-600 text-white"><ShieldCheck className="h-6 w-6" /></div>
+              <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-brand-gradient text-white shadow-md shadow-brand-500/30"><HeartPulse className="h-6 w-6" /></div>
               <p className="font-semibold text-slate-500">{t('app_name')}</p>
             </div>
             <h1 className="text-2xl font-bold text-slate-900">{t('login_title')}</h1>

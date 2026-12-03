@@ -125,7 +125,7 @@ class FinanceTest extends TestCase
     {
         $doctor = $this->staff($this->org, 'doctor');
         $service = $this->postJson('/api/v1/services', ['name' => 'حشوة', 'price' => 150])->json('data.id');
-        $inv = $this->postJson('/api/v1/invoices', ['patient_id' => $this->patientId, 'doctor_id' => $doctor->id, 'discount' => 10, 'items' => [
+        $inv = $this->postJson('/api/v1/invoices', ['patient_id' => $this->patientId, 'doctor_id' => $doctor->id, 'commission_rate' => 50, 'discount' => 10, 'items' => [
             ['service_id' => $service, 'quantity' => 2, 'discount' => 20],
         ]])->assertCreated();
         $this->assertSame('270.00', $inv->json('data.total'));

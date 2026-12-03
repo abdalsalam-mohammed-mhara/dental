@@ -58,9 +58,19 @@ class ReportService
             }
         }
 
-        // Revenue by service (lines of the period's invoices).
-        $byService = InvoiceItem::query()->whereIn('invoice_id', $invoiceRows->pluck('id'))
-            ->get(['service_id', 'description', 'quantity', 'total'])
+        // Services and retail products are reported apart (products pay no doctor share).
+        $lines = InvoiceItem::query()->whereIn('invoice_id', $invoiceRows->pluck('id'))
+            ->get(['kind', 'service_id', 'inventory_item_id', 'description', 'quantity', 'total', 'unit_cost']);
+        $productLines = $lines->where('kind', 'product');
+        $productRevenue = $productLines->sum(fn ($i) => $c($i->total));
+        $productCost = $productLines->sum(fn ($i) => intdiv(InventoryService::hundredths($i->quantity) * $c($i->unit_cost ?? 0) + 50, 100));
+        $byProduct = $productLines->groupBy('inventory_item_id')
+            ->map(fn ($g) => ['inventory_item_id' => $g->first()->inventory_item_id, 'name' => $g->first()->description, 'quantity' => round($g->sum(fn ($i) => (float) $i->quantity), 2), 'total' => $g->sum(fn ($i) => $c($i->total))])
+            ->sortByDesc('total')->values()->take(15)
+            ->map(fn ($r) => [...$r, 'total' => $m($r['total'])]);
+
+        // Revenue by service (service lines of the period's invoices).
+        $byService = $lines->where('kind', '!=', 'product')
             ->groupBy(fn ($i) => $i->service_id ? 's'.$i->service_id : 'd'.$i->description)
             ->map(fn ($g) => ['service_id' => $g->first()->service_id, 'name' => $g->first()->description, 'quantity' => round($g->sum(fn ($i) => (float) $i->quantity), 2), 'total' => $g->sum(fn ($i) => $c($i->total))])
             ->sortByDesc('total')->values()->take(15)
@@ -76,6 +86,11 @@ class ReportService
                 'receipt_count' => $payments->count(),
                 'expenses' => $m($spent),
                 'net' => $m($collected - $spent),
+                // Invoiced amounts by kind, before the invoice-level discount and tax.
+                'services_revenue' => $m($lines->where('kind', '!=', 'product')->sum(fn ($i) => $c($i->total))),
+                'products_revenue' => $m($productRevenue),
+                'products_cost' => $m($productCost),
+                'products_profit' => $m($productRevenue - $productCost),
             ],
             'collections_by_method' => $payments->groupBy('method')->map(fn ($g, $k) => ['method' => $k, 'count' => $g->count(), 'total' => $m($g->sum(fn ($p) => $c($p->amount)))])->sortByDesc(fn ($r) => $c($r['total']))->values(),
             'expenses_by_category' => $expenses->groupBy('category')->map(fn ($g, $k) => ['category' => $k, 'count' => $g->count(), 'total' => $m($g->sum(fn ($e) => $c($e->amount)))])->sortByDesc(fn ($r) => $c($r['total']))->values(),
@@ -87,6 +102,7 @@ class ReportService
                 'paid' => $m($g->sum(fn ($i) => $c($i->paid_amount))),
             ])->sortByDesc(fn ($r) => $c($r['invoiced']))->values(),
             'by_service' => $byService,
+            'by_product' => $byProduct,
             'daily' => array_values(array_map(fn ($d) => [...$d, 'collected' => $m($d['collected']), 'expenses' => $m($d['expenses'])], $days)),
             'outstanding' => $this->aging($branchId),
         ];

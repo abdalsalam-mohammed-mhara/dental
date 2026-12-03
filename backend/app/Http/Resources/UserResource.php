@@ -27,6 +27,7 @@ class UserResource extends JsonResource
                 'name' => $this->organization->name,
             ] : null),
             'branch' => $this->whenLoaded('branch', fn () => $this->branch ? ['id' => $this->branch->id, 'name' => $this->branch->name] : null),
+            'branches' => $this->whenLoaded('branches', fn () => $this->branches->map(fn ($b) => ['id' => $b->id, 'name' => $b->name])->values()),
             // Pay terms are visible to whoever manages staff or reads the financial reports.
             'commission_rate' => $this->when($this->isStaff() && ($request->user()?->hasPermission('staff.manage') || $request->user()?->hasPermission('reports.financial')), fn () => $this->commission_rate),
             'roles' => $this->whenLoaded('roles', fn () => $this->roles->map(fn ($r) => ['id' => $r->id, 'code' => $r->code, 'name' => $r->name])),

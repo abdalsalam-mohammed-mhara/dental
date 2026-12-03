@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { ArrowRight, ClipboardList, Plus, Trash2 } from 'lucide-react';
+import { ArrowRight, ClipboardList, Package, Percent, Plus, Trash2 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useResource } from '../../lib/hooks';
 import { useI18n } from '../../lib/i18n';
@@ -12,7 +12,41 @@ import { PatientPicker } from '../../components/tenant';
 const newLine = () => ({ key: Math.random(), service_id: '', description: '', quantity: '1', unit_price: '', discount: '', tooth_number: '' });
 const cents = (v) => Math.round((Number(v) || 0) * 100);
 const procedureLine = (x) => ({ key: `p${x.id}`, procedure: x });
-const isBlank = (l) => !l.procedure && !l.service_id && !l.description && !l.unit_price;
+const productLine = (p) => ({ key: `i${p.id}-${Math.random()}`, product: p, quantity: '1', unit_price: p.sell_price, discount: '' });
+const isBlank = (l) => !l.procedure && !l.product && !l.service_id && !l.description && !l.unit_price;
+const CASE_RATES = [35, 40, 45, 50, 55, 60, 65, 70];
+
+/**
+ * Doctor's share for this case: 35–70 % in steps of 5, required once a doctor is chosen.
+ * Starts unset so the cashier must pick it on purpose.
+ */
+function CaseRateField({ value, onChange, error }) {
+  const { t } = useI18n();
+  const idx = value ? CASE_RATES.indexOf(Number(value)) : -1;
+  return (
+    <div className={cx('rounded-xl border p-4 transition', error ? 'border-rose-300 bg-rose-50/40' : 'border-brand-200 bg-gradient-to-l from-brand-50 to-white')}>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <p className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-gradient text-white"><Percent className="h-4 w-4" /></span>
+          {t('case_rate')} <span className="text-rose-500">*</span>
+        </p>
+        <span className={cx('num rounded-lg px-3 py-1 text-lg font-bold', value ? 'bg-brand-600 text-white shadow-sm' : 'bg-white text-slate-400 ring-1 ring-slate-200')}>{value ? `${value}%` : '—'}</span>
+      </div>
+      <input type="range" min={0} max={CASE_RATES.length - 1} step={1} value={idx < 0 ? 0 : idx} dir="ltr"
+        aria-label={t('case_rate')} aria-valuetext={value ? `${value}%` : t('case_rate_pick')}
+        onChange={(e) => onChange(CASE_RATES[Number(e.target.value)])}
+        onPointerDown={(e) => idx < 0 && onChange(CASE_RATES[Number(e.currentTarget.value)])}
+        className={cx('h-2 w-full cursor-pointer accent-brand-600', idx < 0 && 'opacity-50')} />
+      <div className="mt-2 grid grid-cols-8 gap-1" dir="ltr">
+        {CASE_RATES.map((r) => (
+          <button key={r} type="button" onClick={() => onChange(r)}
+            className={cx('num rounded-md py-1 text-xs font-medium transition', Number(value) === r ? 'bg-brand-600 text-white' : 'text-slate-500 hover:bg-brand-100 hover:text-brand-700')}>{r}%</button>
+        ))}
+      </div>
+      <p className={cx('mt-2 text-xs', error ? 'text-rose-600' : 'text-slate-500')}>{error || t('case_rate_hint')}</p>
+    </div>
+  );
+}
 
 /**
  * New invoice. The totals shown here are a preview: the server recomputes every line in
@@ -30,6 +64,8 @@ export default function InvoiceCreate() {
 
   const services = useResource('/services', { filter: { is_active: 1 }, per_page: 100 });
   const doctors = useResource(can('appointments.view') ? '/doctors' : null);
+  const products = useResource(context?.modules?.includes('inventory') ? '/sellable-products' : null);
+  const [rate, setRate] = useState(null);
   const presetPatient = useResource(sp.get('patient') ? `/patients/${sp.get('patient')}` : null);
   const presetAppt = useResource(sp.get('appointment') ? `/appointments/${sp.get('appointment')}` : null);
 
@@ -87,27 +123,49 @@ export default function InvoiceCreate() {
     setLine(key, { service_id: id, description: s ? s.name : '', unit_price: s ? s.price : '' });
   };
 
+  const addProduct = (id) => {
+    const p = (products.data?.data || []).find((x) => String(x.id) === String(id));
+    if (p) setLines((ls) => [...ls.filter((l) => !isBlank(l)), productLine(p)]);
+  };
+  const pickDoctor = (id) => {
+    setDoctorId(id);
+    if (!id) setRate(null);
+  };
+
   const lineTotal = (l) => {
     if (l.procedure) return cents(l.procedure.price) - cents(l.procedure.discount);
+    if (l.product) return Math.round((Number(l.quantity) || 0) * cents(priceEditable ? l.unit_price : l.product.sell_price)) - cents(l.discount);
     const unit = l.service_id && !priceEditable ? cents(serviceMap[l.service_id]?.price) : cents(l.unit_price);
     return Math.round((Number(l.quantity) || 0) * unit) - cents(l.discount);
   };
   const subtotal = lines.reduce((s, l) => s + lineTotal(l), 0);
+  const productsTotal = lines.filter((l) => l.product).reduce((s, l) => s + lineTotal(l), 0);
   const total = subtotal - cents(extra.discount) + cents(extra.tax);
 
   const submit = async () => {
+    if (doctorId && !rate) {
+      setErrors({ commission_rate: t('case_rate_required') });
+      toast.error(t('case_rate_required'));
+      return;
+    }
     setSaving(true);
     setErrors({});
     const body = {
       patient_id: patient?.id,
       appointment_id: presetAppt.data?.data?.patient_id === patient?.id ? presetAppt.data.data.id : null,
       doctor_id: doctorId ? Number(doctorId) : null,
+      commission_rate: doctorId ? rate : null,
       discount: extra.discount || 0,
       tax: extra.tax || 0,
       notes: extra.notes || null,
       apply_credit: extra.apply_credit,
       items: lines.map((l) => {
         if (l.procedure) return { treatment_plan_item_id: l.procedure.id };
+        if (l.product) {
+          const p = { inventory_item_id: l.product.id, quantity: l.quantity || 1, discount: l.discount || 0 };
+          if (priceEditable) p.unit_price = l.unit_price || 0;
+          return p;
+        }
         const item = { service_id: l.service_id ? Number(l.service_id) : null, description: l.description || null, quantity: l.quantity || 1, discount: l.discount || 0, tooth_number: l.tooth_number || null };
         if (!l.service_id || priceEditable) item.unit_price = l.unit_price || 0;
         return item;
@@ -141,12 +199,17 @@ export default function InvoiceCreate() {
                 <PatientPicker value={patient} onChange={changePatient} invalid={!!errors.patient_id} autoFocus={!sp.get('patient')} />
               </Field>
               <Field label={t('doctor')} error={errors.doctor_id} hint={t('optional')}>
-                <Select value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
+                <Select value={doctorId} onChange={(e) => pickDoctor(e.target.value)}>
                   <option value="">—</option>
                   {doctors.data?.data.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                 </Select>
               </Field>
             </div>
+            {patient && doctorId && (
+              <div className="mt-4 animate-pop">
+                <CaseRateField value={rate} onChange={(r) => { setRate(r); setErrors((e) => ({ ...e, commission_rate: undefined })); }} error={errors.commission_rate} />
+              </div>
+            )}
           </Card>
 
           {available.length > 0 && (
@@ -169,7 +232,15 @@ export default function InvoiceCreate() {
             </Card>
           )}
 
-          <Card title={t('invoice_items')} actions={<Button size="sm" variant="secondary" icon={Plus} onClick={() => setLines((ls) => [...ls, newLine()])}>{t('add_line')}</Button>}>
+          <Card title={t('invoice_items')} actions={<>
+            {products.data && (
+              <Select className="h-8 w-44 text-sm" value="" onChange={(e) => addProduct(e.target.value)} aria-label={t('add_product')} disabled={!products.data.data.length}>
+                <option value="">{products.data.data.length ? `+ ${t('add_product')}` : t('no_products')}</option>
+                {products.data.data.map((p) => <option key={p.id} value={p.id}>{p.name} ({Number(p.quantity)})</option>)}
+              </Select>
+            )}
+            <Button size="sm" variant="secondary" icon={Plus} onClick={() => setLines((ls) => [...ls, newLine()])}>{t('add_line')}</Button>
+          </>}>
             {errors.items && <p className="mb-3 text-sm text-rose-600">{errors.items}</p>}
             <div className="space-y-3">
               {lines.map((l, i) => {
@@ -193,6 +264,37 @@ export default function InvoiceCreate() {
                         <div className="flex items-center gap-2">
                           <b className="num">{money(lineTotal(l) / 100)}</b>
                           {lines.length > 1 && <Button size="icon" variant="danger-ghost" icon={Trash2} onClick={() => setLines((ls) => ls.filter((y) => y.key !== l.key))} aria-label={t('remove_line')} title={t('remove_line')} />}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
+                if (l.product) {
+                  const p = l.product;
+                  const err = (f) => errors[`items.${i}.${f}`];
+                  return (
+                    <div key={l.key} className="rounded-xl border border-amber-200 bg-amber-50/40 p-3">
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <p className="flex flex-wrap items-center gap-2 font-medium text-slate-900">
+                          <Package className="h-4 w-4 text-amber-600" />{p.name}
+                          <Badge tone="amber">{t('product')}</Badge>
+                          <span className="text-xs font-normal text-slate-500">{t('in_stock')}: <span className="num">{Number(p.quantity)}</span></span>
+                        </p>
+                        {lines.length > 1 && <Button size="icon" variant="danger-ghost" icon={Trash2} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} aria-label={t('remove_line')} title={t('remove_line')} />}
+                      </div>
+                      {err('inventory_item_id') && <p className="mb-2 text-xs text-rose-600">{err('inventory_item_id')}</p>}
+                      <div className="grid grid-cols-2 gap-3 md:grid-cols-12">
+                        <Field label={t('qty')} className="md:col-span-3" error={err('quantity')}>
+                          <Input type="number" min="1" max={Number(p.quantity)} step="1" dir="ltr" value={l.quantity} onChange={(e) => setLine(l.key, { quantity: e.target.value })} />
+                        </Field>
+                        <Field label={t('unit_price')} className="md:col-span-3" error={err('unit_price')} hint={!priceEditable ? t('price_locked') : null}>
+                          <Input type="number" min="0" step="0.01" dir="ltr" disabled={!priceEditable} value={l.unit_price} onChange={(e) => setLine(l.key, { unit_price: e.target.value })} />
+                        </Field>
+                        <Field label={t('discount')} className="md:col-span-3" error={err('discount')}>
+                          <Input type="number" min="0" step="0.01" dir="ltr" value={l.discount} onChange={(e) => setLine(l.key, { discount: e.target.value })} />
+                        </Field>
+                        <div className="col-span-2 flex items-end text-sm md:col-span-3">
+                          <span className="text-slate-500">{t('line_total')}:&nbsp;</span><b className="num">{money(lineTotal(l) / 100)}</b>
                         </div>
                       </div>
                     </div>
@@ -244,7 +346,14 @@ export default function InvoiceCreate() {
         <div className="space-y-5">
           <Card title={t('totals')}>
             <div className="space-y-3">
+              {productsTotal !== 0 && (
+                <>
+                  <div className="flex justify-between text-sm"><span className="text-slate-500">{t('services_subtotal')}</span><span className="num">{money((subtotal - productsTotal) / 100)}</span></div>
+                  <div className="flex justify-between text-sm"><span className="text-slate-500">{t('products_subtotal')}</span><span className="num">{money(productsTotal / 100)}</span></div>
+                </>
+              )}
               <div className="flex justify-between text-sm"><span className="text-slate-500">{t('subtotal')}</span><b className="num">{money(subtotal / 100)}</b></div>
+              {doctorId && rate && <div className="flex justify-between rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-800"><span>{t('case_rate')}</span><b className="num">{rate}%</b></div>}
               <Field label={t('invoice_discount')} error={errors.discount}>
                 <Input type="number" min="0" step="0.01" dir="ltr" value={extra.discount} onChange={(e) => setExtra({ ...extra, discount: e.target.value })} />
               </Field>

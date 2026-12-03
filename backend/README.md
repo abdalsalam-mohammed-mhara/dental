@@ -86,6 +86,47 @@ provisioning per type, suspension and expiry, plan limits, coupons, roles and su
 - Platform accounts (`user_type=platform`) only reach `/api/v1/platform/*`. They cannot call the
   tenant API, so the super admin sees patient data only as aggregate counts.
 
+## Branches (multi-branch access)
+
+- A staff member works in one or more branches (`branch_user`). `users.branch_id` is their
+  **default** branch and is always one of them.
+- The tenant permission `branches.all` ("access all branches") gives every branch of the organization.
+  org_owner has it. Branch managers and everyone else are limited to their assigned, **active** branches.
+- **One branch at a time.** The app never mixes branches: every request works inside ONE branch
+  (`X-Branch-Id`; absent = the user's default branch). `ResolveTenant` only accepts a branch the
+  server says the user has (otherwise 403 `branch_forbidden`). Dashboard, lists, reports and stock
+  all follow the selected branch.
+  A staff member whose branches are all inactive gets 423 `branch_inactive`.
+- Models with `BelongsToBranch` get a branch global scope and refuse writes into another branch (403):
+  appointments, invoices, payments, expenses, lab orders, prescriptions, therapy courses, admissions,
+  insurance claims. Cash accounts and wards with `branch_id = NULL` are shared by every branch.
+  New records without a `branch_id` get the selected branch, then the user's default branch.
+- Patient files are shared by the whole organization so a patient never gets a second file. The patient
+  list shows the current branch(es); a search covers the organization. Records inside the file stay
+  branch-scoped.
+- No escalation: without `branches.all`, a user who manages staff only sees/edits staff of their
+  branches, can only assign their branches, cannot edit someone with `branches.all`, and nobody can
+  give a role or create a role with permissions they do not hold themselves.
+- `GET /me` returns `context.all_branches`, `context.branches` and `context.home_branch_id`.
+- Inventory is per branch (`inventory_items.branch_id`, `stock_movements.branch_id`).
+- Migration `2026_12_03_000200` gave every branch-owned row without a branch the main branch, so
+  nothing disappears in single-branch mode.
+
+## Doctor share per case, retail products
+
+- The doctor's share is chosen **per invoice** (`invoices.commission_rate`): required when the
+  invoice has a doctor, 35–70 % in steps of 5. It is frozen on every service line. The old
+  per-doctor / per-service default rates are no longer used for new invoices (columns kept for history).
+- Retail products (`inventory_items.is_product`, with barcode, brand, purchase price, sell price,
+  expiry) are sold as invoice lines with `kind = product`. They leave the branch stock with the sale
+  (`sale` movement), come back if the invoice is voided (`sale_return`), keep their cost at sale
+  (`unit_cost`), never pay a doctor share and are not in the doctor's commission base.
+- The financial report shows services revenue, product sales, product cost and product profit apart.
+- `GET sellable-products` lists the current branch's products in stock for the invoice form
+  (needs `invoices.create`, not inventory rights).
+- Migration `2026_12_03_000100` is additive: existing staff get their current branch (or the main
+  branch if they had none) and every org_owner role gets `branches.all`.
+
 ## Organization types → modules → screens
 
 `organization_types`, `modules` and `plans` are data, not code (see `database/seeders/CatalogSeeder.php`).
@@ -196,3 +237,15 @@ is recorded in `legacy_imports`, so a re-run skips what is already in; `--dry-ru
 Done: platform core, Super Admin API, tenancy, roles, audit log, patients, appointments, billing, dental chart and plans,
 finance, reports, inventory, organization settings, doctor commissions, laboratory, insurance, pharmacy, physiotherapy,
 aesthetics, inpatient, patient portal, Firebase import. 108 feature tests.
+
+## Reception desk (dental clinics)
+
+Page `/app/reception` (menu "الحجوزات والعلاجات", needs `invoices.create` and the `dental_chart` module).
+
+- `GET /api/v1/reception/catalog` — all active services + products in stock in the current branch.
+- `GET /api/v1/reception/notices` — "doctor notices": completed treatment-plan procedures of doctors working in the branch and visits marked completed (last 14 days) that have no valid invoice yet.
+- `POST /api/v1/reception/checkout` — closes the visit in ONE transaction: invoice (case rate 35–70 % required, catalog prices only), `services_discount` spread over the service lines only (products keep their price and never pay a doctor share), optional insurance claim (`coverage_percent` + `patient_insurance_id`, needs `insurance.manage`), the patient's payment (`paid` ≤ total − insurance part, needs `payments.create`) and an optional follow-up appointment (`follow_up_at`, clinic time, needs `appointments.manage`). Any failing step rolls everything back.
+- Payment method `cheque` was added to receipts.
+- Toolbar: add patient, book, view bookings, settle debts, doctors' schedule, clear treatments, doctor notices (the "invoice return" button was left out on purpose).
+- The invoice page prints itself when opened with `?print=1`.
+- Demo seeder: the clinic's 59-item treatment price list is added to the demo organization's services.

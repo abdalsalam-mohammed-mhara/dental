@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, NavLink, Outlet, useParams } from 'react-router';
+import { Link, NavLink, Outlet, useLocation, useParams } from 'react-router';
 import { ArrowRight, CalendarDays, ChevronLeft, FileText, FlaskConical, Home, KeyRound, Languages, LogOut, Phone, Pill, Printer } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -17,6 +17,7 @@ export default function PortalLayout() {
   const { user, context, logout } = useAuth();
   const { t, toggle } = useI18n();
   const { org } = useOrg();
+  const location = useLocation();
   const mods = context?.modules || [];
   const nav = [
     { to: '/portal', end: true, icon: Home, label: t('pt_home') },
@@ -29,11 +30,12 @@ export default function PortalLayout() {
 
   return (
     <div className="min-h-full bg-slate-50">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur print:hidden">
+      <header className="sticky top-0 z-20 border-b border-brand-100 bg-white/95 shadow-sm backdrop-blur print:hidden">
+        <div className="h-1.5 bg-brand-gradient" />
         <div className="mx-auto flex max-w-4xl items-center gap-3 px-4 py-3">
           {org?.logo_url
             ? <img src={org.logo_url} alt="" className="h-10 w-10 rounded-lg object-contain" />
-            : <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-600 font-bold text-white">{org?.name?.[0]}</div>}
+            : <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-gradient font-bold text-white shadow-md shadow-brand-500/30">{org?.name?.[0]}</div>}
           <div className="min-w-0 flex-1">
             <p className="truncate font-semibold text-slate-900">{org?.name}</p>
             <p className="truncate text-xs text-slate-500">{user?.name}</p>
@@ -44,13 +46,13 @@ export default function PortalLayout() {
         <nav className="scroll-thin mx-auto flex max-w-4xl gap-1 overflow-x-auto px-2">
           {nav.map((n) => (
             <NavLink key={n.to} to={n.to} end={n.end}
-              className={({ isActive }) => cx('flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm', isActive ? 'border-brand-600 font-medium text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-800')}>
-              <n.icon className="h-4 w-4" />{n.label}
+              className={({ isActive }) => cx('group flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm transition-colors', isActive ? 'border-brand-500 font-medium text-brand-700' : 'border-transparent text-slate-500 hover:border-brand-200 hover:text-brand-700')}>
+              <n.icon className="h-4 w-4 transition-transform duration-200 group-hover:scale-110 group-hover:-rotate-6" />{n.label}
             </NavLink>
           ))}
         </nav>
       </header>
-      <main className="mx-auto max-w-4xl px-4 py-6"><Outlet /></main>
+      <main className="mx-auto max-w-4xl px-4 py-6"><div key={location.pathname} className="animate-page"><Outlet /></div></main>
     </div>
   );
 }
@@ -63,7 +65,7 @@ function Loader({ res, children }) {
 
 function Stat({ label, value, tone }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-md">
       <p className="text-xs text-slate-500">{label}</p>
       <p className={cx('mt-1 text-xl font-bold', tone === 'due' ? 'text-rose-600' : 'text-slate-900')}><span className="num">{value}</span></p>
     </div>
