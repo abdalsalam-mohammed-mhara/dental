@@ -7,11 +7,10 @@ Serves the React web app now and the Flutter doctor/patient apps later through t
 ## Setup (development)
 
 Requirements: PHP 8.3+ (pdo_mysql, pdo_sqlite, mbstring, intl, bcmath), Composer.
-Composer is installed at `composer.phar`; run it as `php composer.phar ...`.
 
 ```powershell
 cd backend
-php composer.phar install
+composer install
 copy .env.example .env      # only on a fresh checkout
 php artisan key:generate    # only on a fresh checkout
 ```

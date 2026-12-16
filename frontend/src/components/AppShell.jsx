@@ -109,7 +109,7 @@ export default function AppShell({ nav, title, subtitle, roleLabel, banner, head
           </button>
           <BranchSwitcher />
           <div className="flex-1" />
-          <div className="flex items-center gap-1 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-2">
             {headerExtra}
             <button onClick={toggle} className="flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm text-white/90 hover:bg-white/15 hover:text-white">
               <Languages className="h-4 w-4" />
@@ -196,7 +196,7 @@ function BranchSwitcher() {
   return (
     <div className="relative min-w-0" ref={ref}>
       <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} title={t('branch_switch')}
-        className="flex min-w-0 max-w-[13rem] items-center gap-2 rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-brand-700 shadow-sm ring-1 ring-white/60 transition hover:bg-brand-50 sm:max-w-xs">
+        className="flex w-full min-w-0 max-w-[13rem] items-center gap-2 rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-brand-700 shadow-sm ring-1 ring-white/60 transition hover:bg-brand-50 sm:max-w-xs">
         <Building2 className="h-4 w-4 shrink-0" />
         <span className="truncate">{label}</span>
         <ChevronDown className={cx('h-4 w-4 shrink-0 transition-transform', open && 'rotate-180')} />

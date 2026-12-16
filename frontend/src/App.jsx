@@ -2,7 +2,7 @@ import { Suspense, lazy } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { useAuth, useDeskBilling } from './lib/auth';
 import { useI18n } from './lib/i18n';
-import { LoadingBlock } from './components/ui';
+import { ErrorState, LoadingBlock } from './components/ui';
 import Login from './pages/Login';
 
 const Account = lazy(() => import('./pages/Account'));
@@ -86,8 +86,9 @@ const A = {
 
 /** Sends each account type to its own area. The API enforces the same split (user.type middleware). */
 function RequireAccount({ type, children }) {
-  const { status, context } = useAuth();
+  const { status, context, error, reload } = useAuth();
   if (status === 'loading') return <LoadingBlock />;
+  if (status === 'error') return <ErrorState error={error} onRetry={reload} />;
   if (status !== 'ready') return <Navigate to="/login" replace />;
   const actual = context?.account_type;
   if (actual === type) return children;

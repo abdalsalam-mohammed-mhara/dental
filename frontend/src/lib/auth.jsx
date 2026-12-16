@@ -35,9 +35,10 @@ export function AuthProvider({ children }) {
       const me = await api.get('/me');
       setBranchState(validBranch(me.context));
       setState({ status: 'ready', user: me.user, context: me.context });
-    } catch {
-      tokenStore.clear();
-      setState({ status: 'guest', user: null, context: null });
+    } catch (error) {
+      // Only a refused token signs out (api.js clears it on 401). A network cut or a server
+      // problem keeps the session and offers to try again.
+      setState((s) => (tokenStore.get() ? (s.status === 'ready' ? s : { status: 'error', user: null, context: null, error }) : { status: 'guest', user: null, context: null }));
     }
   }, []);
 

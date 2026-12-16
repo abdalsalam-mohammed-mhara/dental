@@ -412,7 +412,7 @@ export function Pagination({ meta, onPage }) {
 
 export function Tabs({ tabs, value, onChange }) {
   return (
-    <div className="scroll-thin -mx-1 mb-4 flex gap-1 overflow-x-auto border-b border-slate-200 px-1">
+    <div className="scroll-thin -mx-1 mb-4 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-slate-200 px-1">
       {tabs.map((tab) => (
         <button
           key={tab.value}
