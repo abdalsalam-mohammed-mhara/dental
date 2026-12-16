@@ -7,6 +7,7 @@ import {
 import { api } from '../../lib/api';
 import { useResource } from '../../lib/hooks';
 import { useI18n } from '../../lib/i18n';
+import { taxOf } from '../../lib/tax';
 import { useAuth } from '../../lib/auth';
 import { patientName, shiftDay, useOrg } from '../../lib/org';
 import { Badge, Button, EmptyState, ErrorState, Field, Input, LoadingBlock, Modal, Select, Spinner, Textarea, cx, useToast } from '../../components/ui';
@@ -73,7 +74,7 @@ function Row({ label, children, strong, className }) {
 export default function Reception() {
   const { t } = useI18n();
   const { can, context } = useAuth();
-  const { money, ymd, date } = useOrg();
+  const { money, ymd, date, org } = useOrg();
   const toast = useToast();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -146,7 +147,8 @@ export default function Reception() {
   const pDiscountTooBig = pDiscountC > productsC;
   const servicesNetC = servicesC - Math.min(discountC, servicesC);
   const productsNetC = productsC - Math.min(pDiscountC, productsC);
-  const finalC = servicesNetC + productsNetC;
+  const taxC = taxOf({ services: servicesNetC, products: productsNetC }, org?.tax);
+  const finalC = servicesNetC + productsNetC + taxC.services + taxC.products;
   // Insurance is a payment choice: picking it shows the policy, then how the patient pays the rest.
   const insurance = canInsurance && method === 'insurance';
   const payMethod = insurance ? restMethod : method;
@@ -154,8 +156,8 @@ export default function Reception() {
   const needsAccount = ACCOUNT_METHODS.includes(payMethod);
   // Insurance covers the treatments, not the materials.
   const coverageC = insurance && policyId ? Math.round((servicesNetC * (Number(coverage) || 0)) / 100) : 0;
-  const maxPaidC = Math.max(servicesNetC - coverageC, 0);
-  const maxPaidPC = productsNetC;
+  const maxPaidC = Math.max(servicesNetC + taxC.services - coverageC, 0);
+  const maxPaidPC = productsNetC + taxC.products;
   const paidC = Math.min(cents(paid), maxPaidC);
   const paidPC = Math.min(cents(paidP), maxPaidPC);
   const remainingSC = maxPaidC - paidC;
@@ -562,6 +564,7 @@ export default function Reception() {
               </div>
             )}
             <Row label={t('rc_subtotal')}>{money(subtotalC / 100)}</Row>
+            {org?.tax?.enabled && <Row label={t('tax_auto', { name: org.tax.name, rate: Number(org.tax.rate) })}>{money((taxC.services + taxC.products) / 100)}</Row>}
             <div className="flex items-center justify-between rounded-lg bg-emerald-50 px-3 py-2 ring-1 ring-emerald-200">
               <span className="font-semibold text-emerald-800">{t('rc_final_total')}</span>
               <b className="num text-lg text-emerald-700">{money(finalC / 100)}</b>

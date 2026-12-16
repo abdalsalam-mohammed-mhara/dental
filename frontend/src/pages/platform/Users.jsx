@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { KeyRound, LogOut, Plus, UserCheck, UserX } from 'lucide-react';
+import { KeyRound, LogOut, Plus, ShieldOff, UserCheck, UserX } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useForm, useList } from '../../lib/hooks';
 import { useI18n } from '../../lib/i18n';
@@ -32,6 +32,12 @@ function RowMenu({ user, onChanged }) {
       const res = await api.post(`/platform/users/${user.id}/password-reset`);
       res.sent ? toast.success(t('user_reset_sent')) : toast.error(res.message);
     });
+  const resetTwoFactor = () =>
+    run(async () => {
+      if (!(await toast.confirm(t('tfa_reset_confirm'), { danger: true, confirmLabel: t('tfa_reset') }))) return;
+      await api.post(`/platform/users/${user.id}/reset-two-factor`);
+      toast.success(t('saved'));
+    });
   const revoke = () =>
     run(async () => {
       const res = await api.post(`/platform/users/${user.id}/revoke-sessions`);
@@ -51,6 +57,7 @@ function RowMenu({ user, onChanged }) {
           onClick={toggleActive}
         />
       )}
+      {user.two_factor_enabled && user.id !== me.id && <Button size="icon" variant="danger-ghost" icon={ShieldOff} title={t('tfa_reset')} aria-label={t('tfa_reset')} onClick={resetTwoFactor} />}
       <Button size="icon" variant="ghost" icon={KeyRound} title={t('user_reset')} aria-label={t('user_reset')} onClick={reset} />
       <Button size="icon" variant="ghost" icon={LogOut} title={t('user_revoke')} aria-label={t('user_revoke')} onClick={revoke} />
     </div>

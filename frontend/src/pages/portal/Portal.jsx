@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useParams } from 'react-router';
-import { ArrowRight, CalendarDays, ChevronLeft, FileText, FlaskConical, Home, KeyRound, Languages, LogOut, Phone, Pill, Printer } from 'lucide-react';
-import { api } from '../../lib/api';
+import { ArrowRight, CalendarDays, CalendarPlus, ChevronLeft, FileText, FlaskConical, Home, KeyRound, Languages, LogOut, Phone, Pill, Printer } from 'lucide-react';
+import { api, openFile } from '../../lib/api';
+import BookingModal from './Booking';
+import { AccountSecurity } from '../Account';
 import { useAuth } from '../../lib/auth';
-import { useForm, useResource } from '../../lib/hooks';
+import { useResource } from '../../lib/hooks';
 import { useI18n } from '../../lib/i18n';
 import { patientName, useOrg } from '../../lib/org';
 import { Badge, Button, Card, DefinitionList, EmptyState, ErrorState, Field, Input, LoadingBlock, Modal, cx, useToast } from '../../components/ui';
@@ -146,9 +148,16 @@ export function PortalAppointments() {
     }
   };
 
+  const overview = useResource('/portal/overview');
+  const [booking, setBooking] = useState(false);
+
   return (
     <>
-      <h1 className="mb-4 text-xl font-bold text-slate-900">{t('pt_appointments')}</h1>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-bold text-slate-900">{t('pt_appointments')}</h1>
+        {overview.data?.data.features?.booking && <Button icon={CalendarPlus} onClick={() => setBooking(true)}>{t('ptb_book')}</Button>}
+      </div>
+      <BookingModal open={booking} onClose={() => setBooking(false)} onDone={() => { setBooking(false); res.reload(); }} />
       <Loader res={res}>
         {(list) => (
           <Card>
@@ -225,12 +234,16 @@ export function PortalInvoice() {
   const { t } = useI18n();
   const { user } = useAuth();
   const { money, date, org } = useOrg();
+  const toast = useToast();
   const res = useResource(`/portal/invoices/${id}`);
   return (
     <>
       <div className="mb-4 flex items-center justify-between gap-3 print:hidden">
         <Link to="/portal/invoices" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800"><ArrowRight className="h-4 w-4 ltr:rotate-180" />{t('pt_invoices')}</Link>
-        <Button size="sm" variant="secondary" icon={Printer} onClick={() => window.print()}>{t('print')}</Button>
+        <div className="flex gap-2">
+          <Button size="sm" variant="secondary" onClick={() => openFile(`/portal/invoices/${id}/pdf`).catch(toast.apiError)}>{t('pdf')}</Button>
+          <Button size="sm" variant="secondary" icon={Printer} onClick={() => window.print()}>{t('print')}</Button>
+        </div>
       </div>
       <Loader res={res}>
         {(i) => (
@@ -261,7 +274,7 @@ export function PortalInvoice() {
               </table>
             </div>
             <dl className="ms-auto mt-4 max-w-xs space-y-1.5 text-sm">
-              {[[t('subtotal'), i.subtotal], Number(i.discount) > 0 && [t('discount'), i.discount], Number(i.tax) > 0 && [t('tax'), i.tax], [t('total'), i.total, true], [t('paid'), i.paid_amount], [t('pt_balance_due'), i.balance, Number(i.balance) > 0 ? 'due' : true]]
+              {[[t('subtotal'), i.subtotal], Number(i.discount) > 0 && [t('discount'), i.discount], Number(i.tax) > 0 && [i.tax_rate ? t('tax_auto', { name: i.tax_name, rate: Number(i.tax_rate) }) : t('tax'), i.tax], [t('total'), i.total, true], [t('paid'), i.paid_amount], [t('pt_balance_due'), i.balance, Number(i.balance) > 0 ? 'due' : true]]
                 .filter(Boolean).map(([k, v, strong]) => (
                   <div key={k} className="flex justify-between gap-3"><dt className="text-slate-500">{k}</dt><dd className={cx(strong && 'font-semibold', strong === 'due' && 'text-rose-600')}><span className="num">{money(v)}</span></dd></div>
                 ))}
@@ -363,21 +376,7 @@ export function PortalAccount() {
   const { t } = useI18n();
   const { user } = useAuth();
   const { date } = useOrg();
-  const toast = useToast();
   const res = useResource('/portal/overview');
-  const form = useForm({ current_password: '', password: '', password_confirmation: '' });
-  const v = form.values;
-
-  const save = async (e) => {
-    e.preventDefault();
-    try {
-      await form.submit((vals) => api.post('/portal/password', vals));
-      toast.success(t('pt_password_changed'));
-      form.reset();
-    } catch (err) {
-      if (err?.status !== 422) toast.apiError(err);
-    }
-  };
 
   return (
     <div className="space-y-5">
@@ -397,14 +396,7 @@ export function PortalAccount() {
         )}
       </Loader>
       <RecordSharingCard path="/portal/record-sharing" patientView />
-      <Card title={t('pt_change_password')}>
-        <form onSubmit={save} className="grid max-w-sm gap-4">
-          <Field label={t('pt_current_password')} error={form.errors.current_password}><Input type="password" autoComplete="current-password" value={v.current_password} onChange={(e) => form.set('current_password', e.target.value)} required /></Field>
-          <Field label={t('pt_new_password')} error={form.errors.password} hint={t('pt_password_hint')}><Input type="password" autoComplete="new-password" minLength={8} value={v.password} onChange={(e) => form.set('password', e.target.value)} required /></Field>
-          <Field label={t('pt_confirm_password')}><Input type="password" autoComplete="new-password" minLength={8} value={v.password_confirmation} onChange={(e) => form.set('password_confirmation', e.target.value)} required /></Field>
-          <div><Button type="submit" loading={form.submitting}>{t('save')}</Button></div>
-        </form>
-      </Card>
+      <AccountSecurity />
     </div>
   );
 }

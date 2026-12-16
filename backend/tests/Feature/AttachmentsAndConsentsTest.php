@@ -60,6 +60,7 @@ class AttachmentsAndConsentsTest extends TestCase
         $this->assertStringNotContainsString('panorama', $file->path);
 
         $this->get("/api/v1/attachments/{$xray}/file")->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->get("/api/v1/attachments/{$xray}/file?thumb=1")->assertOk()->assertHeader('Content-Type', 'image/jpeg');
 
         // The desk sees the papers, not the X-ray; another doctor who never treated the patient neither.
         $this->assertSame(['document'], collect($this->actingAsUser($this->desk)->getJson("/api/v1/patients/{$this->patientId}/attachments")->assertOk()->json('data'))->pluck('category')->all());

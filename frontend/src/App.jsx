@@ -5,6 +5,10 @@ import { useI18n } from './lib/i18n';
 import { LoadingBlock } from './components/ui';
 import Login from './pages/Login';
 
+const Account = lazy(() => import('./pages/Account'));
+const ForgotPassword = lazy(() => import('./pages/PasswordReset').then((m) => ({ default: m.ForgotPassword })));
+const ResetPassword = lazy(() => import('./pages/PasswordReset').then((m) => ({ default: m.ResetPassword })));
+
 // Each area is split into its own chunks: clinic staff never download the platform panel.
 const PlatformLayout = lazy(() => import('./components/PlatformLayout'));
 const TenantLayout = lazy(() => import('./components/TenantLayout'));
@@ -21,6 +25,7 @@ const P = {
   Support: lazy(() => import('./pages/platform/Support')),
   AuditLog: lazy(() => import('./pages/platform/AuditLog')),
   Catalog: lazy(() => import('./pages/platform/Catalog')),
+  System: lazy(() => import('./pages/platform/System')),
 };
 // The patient app: its own small chunk.
 const PT = {
@@ -36,6 +41,8 @@ const PT = {
 };
 const A = {
   Home: lazy(() => import('./pages/app/Home')),
+  Audit: lazy(() => import('./pages/app/Audit')),
+  Waitlist: lazy(() => import('./pages/app/Waitlist')),
   Appointments: lazy(() => import('./pages/app/Appointments')),
   MyDay: lazy(() => import('./pages/app/MyDay')),
   SessionSheet: lazy(() => import('./pages/app/SessionSheet')),
@@ -104,11 +111,16 @@ export default function App() {
     <Suspense fallback={<LoadingBlock />}>
       <Routes>
         <Route path="/login" element={<Login />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
 
         <Route path="/app" element={<RequireAccount type="staff"><TenantLayout /></RequireAccount>}>
           <Route index element={<A.Home />} />
           <Route path="reception" element={<Can perm="invoices.create"><A.Reception /></Can>} />
           <Route path="appointments" element={<Can perm="appointments.view"><A.Appointments /></Can>} />
+          <Route path="waitlist" element={<Can perm="appointments.manage"><A.Waitlist /></Can>} />
+          <Route path="audit" element={<Can perm="audit.view"><A.Audit /></Can>} />
+          <Route path="account" element={<Account />} />
           <Route path="my-day" element={<Can perm="medical_records.write"><A.MyDay /></Can>} />
           <Route path="visit-orders/new" element={<Can perm="medical_records.write"><A.SessionSheet /></Can>} />
           <Route path="my-patients" element={<Can perm="medical_records.view_own"><A.MyPatients /></Can>} />
@@ -174,6 +186,8 @@ export default function App() {
           <Route path="users" element={<P.Users />} />
           <Route path="support" element={<P.Support />} />
           <Route path="audit" element={<P.AuditLog />} />
+          <Route path="system" element={<P.System />} />
+          <Route path="account" element={<Account />} />
         </Route>
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>

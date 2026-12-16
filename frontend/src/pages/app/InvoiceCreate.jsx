@@ -4,6 +4,7 @@ import { ArrowRight, ClipboardList, Package, Percent, Plus, Trash2 } from 'lucid
 import { api } from '../../lib/api';
 import { useResource } from '../../lib/hooks';
 import { useI18n } from '../../lib/i18n';
+import { splitDiscount, taxOf } from '../../lib/tax';
 import { useAuth } from '../../lib/auth';
 import { useOrg } from '../../lib/org';
 import { Badge, Button, Card, Checkbox, Field, Input, PageHeader, Select, Textarea, cx, useToast } from '../../components/ui';
@@ -58,7 +59,7 @@ export default function InvoiceCreate() {
   const { can, context } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
-  const { money } = useOrg();
+  const { money, org } = useOrg();
   const [sp] = useSearchParams();
   const priceEditable = can('services.manage');
   const dental = context?.modules?.includes('dental_chart');
@@ -141,7 +142,9 @@ export default function InvoiceCreate() {
   };
   const subtotal = lines.reduce((s, l) => s + lineTotal(l), 0);
   const productsTotal = lines.filter((l) => l.product).reduce((s, l) => s + lineTotal(l), 0);
-  const total = subtotal - cents(extra.discount) + cents(extra.tax);
+  const autoTax = org?.tax?.enabled ? taxOf(splitDiscount(subtotal, productsTotal, cents(extra.discount)), org.tax) : null;
+  const taxC = autoTax ? autoTax.services + autoTax.products : cents(extra.tax);
+  const total = subtotal - cents(extra.discount) + taxC;
 
   const submit = async () => {
     if (doctorId && !rate) {
@@ -358,9 +361,13 @@ export default function InvoiceCreate() {
               <Field label={t('invoice_discount')} error={errors.discount}>
                 <Input type="number" min="0" step="0.01" dir="ltr" value={extra.discount} onChange={(e) => setExtra({ ...extra, discount: e.target.value })} />
               </Field>
-              <Field label={t('tax')} error={errors.tax}>
-                <Input type="number" min="0" step="0.01" dir="ltr" value={extra.tax} onChange={(e) => setExtra({ ...extra, tax: e.target.value })} />
-              </Field>
+              {autoTax ? (
+                <div className="flex justify-between text-sm"><span className="text-slate-500">{t('tax_auto', { name: org.tax.name, rate: Number(org.tax.rate) })}</span><span className="num">{money(taxC / 100)}</span></div>
+              ) : (
+                <Field label={t('tax')} error={errors.tax}>
+                  <Input type="number" min="0" step="0.01" dir="ltr" value={extra.tax} onChange={(e) => setExtra({ ...extra, tax: e.target.value })} />
+                </Field>
+              )}
               <div className="flex justify-between border-t border-slate-100 pt-3 text-base"><span className="font-semibold">{t('total')}</span><b className="num">{money(total / 100)}</b></div>
               <Checkbox checked={extra.apply_credit} onChange={(x) => setExtra({ ...extra, apply_credit: x })} label={t('apply_credit')} hint={t('apply_credit_hint')} />
               <Field label={t('notes')}><Textarea className="min-h-[70px]" value={extra.notes} onChange={(e) => setExtra({ ...extra, notes: e.target.value })} /></Field>

@@ -61,8 +61,8 @@ function buildQuery(params) {
   return s ? `?${s}` : '';
 }
 
-async function request(method, path, { body, params } = {}) {
-  const headers = { Accept: 'application/json', 'Accept-Language': document.documentElement.lang || 'ar' };
+async function request(method, path, { body, params, blob } = {}) {
+  const headers = { Accept: blob ? 'application/json, */*' : 'application/json', 'Accept-Language': document.documentElement.lang || 'ar' };
   const token = tokenStore.get();
   if (token) headers.Authorization = `Bearer ${token}`;
   const branch = branchStore.get();
@@ -81,6 +81,7 @@ async function request(method, path, { body, params } = {}) {
     throw new ApiError(0, { message: 'network' });
   }
 
+  if (blob && res.ok) return res.blob();
   const data = res.status === 204 ? null : await res.json().catch(() => null);
   if (res.status === 401) {
     tokenStore.clear();
@@ -97,6 +98,8 @@ async function request(method, path, { body, params } = {}) {
 
 export const api = {
   get: (path, params) => request('GET', path, { params }),
+  /** A protected file (the token goes in a header, never in an address). */
+  blob: (path, params) => request('GET', path, { params, blob: true }),
   post: (path, body) => request('POST', path, { body: body ?? {} }),
   patch: (path, body) => request('PATCH', path, { body }),
   put: (path, body) => request('PUT', path, { body }),
@@ -104,7 +107,21 @@ export const api = {
   /** multipart/form-data: { field: File | string } */
   upload: (path, fields) => {
     const form = new FormData();
-    Object.entries(fields).forEach(([k, v]) => form.append(k, v));
+    Object.entries(fields).forEach(([k, v]) => v !== null && v !== undefined && v !== '' && form.append(k, v));
     return request('POST', path, { body: form });
   },
 };
+
+/** Opens a protected file in a new tab. The tab is opened at once, or the browser would block it. */
+export async function openFile(path, params) {
+  const tab = window.open('', '_blank');
+  try {
+    const url = URL.createObjectURL(await api.blob(path, params));
+    if (tab) tab.location.replace(url);
+    else Object.assign(document.createElement('a'), { href: url, download: '' }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 120000);
+  } catch (e) {
+    tab?.close();
+    throw e;
+  }
+}

@@ -46,14 +46,21 @@ export function AuthProvider({ children }) {
     if (tokenStore.get()) loadMe();
   }, [loadMe]);
 
-  const login = useCallback(async (email, password, remember) => {
-    const res = await api.post('/auth/login', { email, password, device_name: 'web' });
+  const enter = useCallback((res, remember) => {
     tokenStore.set(res.token, remember);
     branchStore.set('');
     setBranchState(validBranch(res.context));
     setState({ status: 'ready', user: res.user, context: res.context });
     return res;
   }, []);
+
+  const login = useCallback(async (email, password, remember) => {
+    const res = await api.post('/auth/login', { email, password, device_name: 'web' });
+    if (res.two_factor) return res; // { challenge }: the code comes next, through verifyCode
+    return enter(res, remember);
+  }, [enter]);
+
+  const verifyCode = useCallback(async (challenge, code, remember) => enter(await api.post('/auth/two-factor', { challenge, code }), remember), [enter]);
 
   /** Patient portal: consume the one-time activation link, set the password, sign in. */
   const activatePortal = useCallback(async (token, password, password_confirmation) => {
@@ -85,8 +92,8 @@ export function AuthProvider({ children }) {
     const perms = new Set(state.context?.permissions || []);
     const branches = state.context?.branches || [];
     const currentBranch = branches.find((b) => String(b.id) === branch) || null;
-    return { ...state, login, activatePortal, logout, reload: loadMe, can: (p) => perms.has(p), branch, branches, currentBranch, setBranch };
-  }, [state, login, activatePortal, logout, loadMe, branch, setBranch]);
+    return { ...state, login, verifyCode, activatePortal, logout, reload: loadMe, can: (p) => perms.has(p), branch, branches, currentBranch, setBranch };
+  }, [state, login, verifyCode, activatePortal, logout, loadMe, branch, setBranch]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

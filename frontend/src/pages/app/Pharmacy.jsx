@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ArrowRight, Ban, PackageCheck, Pill, Plus, Printer, Trash2 } from 'lucide-react';
-import { api } from '../../lib/api';
+import { api, openFile } from '../../lib/api';
+import { AllergyBanner, AllergyConflictModal } from '../../components/PatientSafety';
 import { useForm, useList, useResource } from '../../lib/hooks';
 import { useI18n } from '../../lib/i18n';
 import { useAuth } from '../../lib/auth';
@@ -104,9 +105,11 @@ export function PrescriptionPage() {
         title={<span className="inline-flex flex-wrap items-center gap-2"><span className="num">{rx.number}</span><RxStatusBadge status={rx.status} /></span>}
         actions={<div className="flex flex-wrap gap-2 print:hidden">
           <Button variant="secondary" icon={Printer} onClick={() => window.print()}>{t('print')}</Button>
+          <Button variant="secondary" onClick={() => openFile(`/prescriptions/${rx.id}/pdf`).catch(toast.apiError)}>{t('pdf')}</Button>
           {rx.can.cancel && <Button variant="danger-ghost" icon={Ban} onClick={() => setCancelling(true)}>{t('rx_cancel')}</Button>}
         </div>}
       />
+      <div className="print:hidden"><AllergyBanner allergies={rx.patient?.allergies} /></div>
       {rx.status === 'cancelled' && <div className="mb-4 rounded-xl border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-700"><b>{t('rx_st_cancelled')}</b> · <span className="num">{dateTime(rx.cancelled_at)}</span> — {rx.cancel_reason}</div>}
 
       <Card>
@@ -223,20 +226,25 @@ function NewPrescriptionModal({ open, patient, onClose, onSaved }) {
     const m = medList.find((x) => String(x.id) === val);
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, inventory_item_id: val, drug_name: m ? m.name : l.drug_name } : l)));
   };
-  const submit = async () => {
+  const [conflict, setConflict] = useState(null);
+  const submit = async (acknowledged = false) => {
     const items = lines.map(({ key, ...l }) => Object.fromEntries(Object.entries({ ...l, inventory_item_id: l.inventory_item_id ? Number(l.inventory_item_id) : '' }).map(([k, x]) => [k, x === '' ? null : x]))); // eslint-disable-line no-unused-vars
     try {
-      const res = await form.submit(() => api.post(`/patients/${patient.id}/prescriptions`, { notes: form.values.notes || null, items }));
+      const res = await form.submit(() => api.post(`/patients/${patient.id}/prescriptions`, { notes: form.values.notes || null, items, acknowledge_allergies: acknowledged }));
+      setConflict(null);
       toast.success(t('rx_saved', { number: res.data.number }));
       onSaved(res.data);
     } catch (e) {
-      if (e.status !== 422) toast.apiError(e);
+      if (e.code === 'allergy_conflict') setConflict(e.body);
+      else if (e.status !== 422) toast.apiError(e);
     }
   };
   const err = (i, k) => form.errors[`items.${i}.${k}`];
 
   return (
-    <Modal open={open} onClose={onClose} size="lg" title={t('rx_new')} footer={<><Button variant="secondary" onClick={onClose}>{t('cancel')}</Button><Button loading={form.submitting} onClick={submit}>{t('save')}</Button></>}>
+    <Modal open={open} onClose={onClose} size="lg" title={t('rx_new')} footer={<><Button variant="secondary" onClick={onClose}>{t('cancel')}</Button><Button loading={form.submitting} onClick={() => submit()}>{t('save')}</Button></>}>
+      <AllergyBanner allergies={patient.allergies} />
+      <AllergyConflictModal conflict={conflict} busy={form.submitting} onBack={() => setConflict(null)} onSave={() => submit(true)} />
       {form.errors.items && <p className="mb-3 text-sm text-rose-600">{form.errors.items}</p>}
       <div className="space-y-4">
         {lines.map((l, i) => (

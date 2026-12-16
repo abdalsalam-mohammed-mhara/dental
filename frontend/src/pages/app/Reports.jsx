@@ -59,6 +59,7 @@ export default function Reports() {
       [t('r_products_revenue'), r.summary.products_revenue],
       [t('r_products_cost'), r.summary.products_cost],
       [t('r_services_discounts'), r.summary.services_discounts],
+      ...(Number(r.summary.tax) > 0 ? [[t('rep_tax'), r.summary.tax]] : []),
       [t('r_services_collected'), r.summary.services_collected],
       [t('r_products_discounts'), r.summary.products_discounts],
       [t('r_products_collected'), r.summary.products_collected],

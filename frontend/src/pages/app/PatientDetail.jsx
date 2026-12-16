@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Archive, ArrowRight, Banknote, CalendarPlus, ClipboardPen, FilePlus2, Pencil, Printer } from 'lucide-react';
-import { api } from '../../lib/api';
+import { api, openFile } from '../../lib/api';
 import { useResource } from '../../lib/hooks';
 import { useI18n } from '../../lib/i18n';
 import { useAuth, useDeskBilling } from '../../lib/auth';
@@ -19,6 +19,9 @@ import { PatientTherapyTab } from './Therapy';
 import { PatientAdmissionsTab } from './Inpatient';
 import PatientPortalCard from './PatientPortal';
 import RecordSharingCard from '../../components/RecordSharing';
+import { AccessLogCard, AllergyBanner, EmergencyContact, MedicalCard } from '../../components/PatientSafety';
+import { PatientFilesTab } from './PatientFiles';
+import { PatientConsentsTab } from './PatientConsents';
 
 export default function PatientDetail() {
   const { id } = useParams();
@@ -78,6 +81,8 @@ export default function PatientDetail() {
         }
       />
 
+      <AllergyBanner allergies={p.allergies} />
+
       <Tabs
         value={tab}
         onChange={setTab}
@@ -85,6 +90,8 @@ export default function PatientDetail() {
           { value: 'info', label: t('tab_info') },
           dental && { value: 'chart', label: t('tab_chart') },
           dental && { value: 'plans', label: t('tab_plans') },
+          can('attachments.view') && { value: 'files', label: t('tab_files') },
+          can('consents.manage') && { value: 'consents', label: t('tab_consents') },
           insured && { value: 'insurance', label: t('tab_insurance') },
           rx && { value: 'prescriptions', label: t('tab_prescriptions') },
           inpatient && { value: 'admissions', label: t('tab_admissions') },
@@ -120,8 +127,11 @@ export default function PatientDetail() {
             )}
           </Card>
           <div className="space-y-5">
+            <MedicalCard patient={p} />
+            <EmergencyContact patient={p} />
             {canMoney && <AccountSummary patientId={p.id} version={version} />}
             <PatientPortalCard patient={p} />
+            {can('audit.view') && <AccessLogCard patientId={p.id} />}
           </div>
         </div>
         <div className="mt-5"><RecordSharingCard path={`/patients/${p.id}/record-sharing`} canEdit={can('patients.update')} /></div>
@@ -129,6 +139,8 @@ export default function PatientDetail() {
       )}
       {tab === 'chart' && dental && <ChartTab patient={p} />}
       {tab === 'plans' && dental && <PlansTab patient={p} />}
+      {tab === 'files' && can('attachments.view') && <PatientFilesTab patient={p} />}
+      {tab === 'consents' && can('consents.manage') && <PatientConsentsTab patient={p} />}
       {tab === 'insurance' && insured && <PatientInsuranceTab patient={p} />}
       {tab === 'prescriptions' && rx && <PatientPrescriptionsTab patient={p} />}
       {tab === 'admissions' && inpatient && <PatientAdmissionsTab patient={p} />}
@@ -200,6 +212,7 @@ function PatientAppointments({ patientId, version }) {
 function PatientAccount({ patient, version, onPay }) {
   const { t } = useI18n();
   const { money, date } = useOrg();
+  const toast = useToast();
   const navigate = useNavigate();
   const [range, setRange] = useState({ from: '', to: '' });
   const invoices = useResource('/invoices', { filter: { patient_id: patient.id }, per_page: 100, _v: version });
@@ -247,6 +260,7 @@ function PatientAccount({ patient, version, onPay }) {
             <Field label={t('from')}><Input type="date" dir="ltr" className="h-8 w-36" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} /></Field>
             <Field label={t('to')}><Input type="date" dir="ltr" className="h-8 w-36" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} /></Field>
             <Button size="sm" variant="secondary" icon={Printer} onClick={() => window.print()}>{t('print')}</Button>
+            <Button size="sm" variant="secondary" onClick={() => openFile(`/patients/${patient.id}/statement/pdf`, range).catch(toast.apiError)}>{t('pdf')}</Button>
             <Button size="sm" variant="secondary" icon={Banknote} onClick={onPay}>{t('payment_new')}</Button>
           </div>
         }

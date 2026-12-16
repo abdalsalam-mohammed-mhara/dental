@@ -5,6 +5,7 @@ import { useForm, useResource } from '../../lib/hooks';
 import { useI18n } from '../../lib/i18n';
 import { useAuth } from '../../lib/auth';
 import { Button, Card, ErrorState, Field, Input, LoadingBlock, PageHeader, Select, Textarea, useToast } from '../../components/ui';
+import SettingsExtras from './SettingsExtras';
 
 const FIELDS = ['name', 'email', 'phone', 'city', 'address', 'locale', 'timezone', 'currency', 'invoice_footer', 'tax_number'];
 
@@ -22,7 +23,7 @@ export default function Settings() {
   const zones = useMemo(() => (Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : []), []);
 
   useEffect(() => {
-    if (!s) return;
+    if (!s || v.name !== undefined) return; // first load only: saving another card keeps what is being typed here
     form.setValues({ ...Object.fromEntries(FIELDS.map((k) => [k, s[k] ?? ''])), wh_start: s.working_hours.start, wh_end: s.working_hours.end });
   }, [s]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -131,6 +132,7 @@ export default function Settings() {
           </Card>
         </div>
       </div>
+      <SettingsExtras settings={s} onSaved={(out) => { res.setData(out); reload(); }} />
     </>
   );
 }

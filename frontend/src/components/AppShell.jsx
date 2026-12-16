@@ -1,19 +1,33 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router';
+import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { Building2, Check, ChevronDown, HeartPulse, Languages, LogOut, Menu, X } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../lib/i18n';
+import ErrorBoundary from './ErrorBoundary';
 import { LoadingBlock, PageIconContext, cx } from './ui';
 
 /**
  * Shared layout for the platform panel and the organization app.
  * nav: [{ group, items: [{ to, end?, icon, label }] }] — already filtered by the caller.
  */
-export default function AppShell({ nav, title, subtitle, roleLabel, banner, headerExtra }) {
+export default function AppShell({ nav, title, subtitle, roleLabel, banner, headerExtra, accountPath }) {
   const { user, logout, branch } = useAuth();
   const { t, toggle } = useI18n();
   const [open, setOpen] = useState(false);
   const location = useLocation();
+  // Folded menu groups (a UI preference of this browser).
+  const [folded, setFolded] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('mp_nav_folded')) || [];
+    } catch {
+      return [];
+    }
+  });
+  const fold = (group) => setFolded((list) => {
+    const next = list.includes(group) ? list.filter((g) => g !== group) : [...list, group];
+    localStorage.setItem('mp_nav_folded', JSON.stringify(next));
+    return next;
+  });
 
   // Close the mobile drawer on navigation.
   const [lastPath, setLastPath] = useState(location.pathname);
@@ -42,8 +56,10 @@ export default function AppShell({ nav, title, subtitle, roleLabel, banner, head
       <div className="flex-1 space-y-5 px-3 py-3">
         {nav.filter((s) => s.items.length).map((section) => (
           <div key={section.group}>
-            <p className="mb-1.5 px-3 text-[11px] font-bold uppercase tracking-wider text-brand-500">{t(section.group)}</p>
-            <ul className="space-y-0.5">
+            <button type="button" onClick={() => fold(section.group)} aria-expanded={!folded.includes(section.group)} className="mb-1.5 flex w-full items-center justify-between rounded px-3 text-[11px] font-bold uppercase tracking-wider text-brand-700 hover:text-brand-900">
+              {t(section.group)}<ChevronDown className={cx('h-3.5 w-3.5 transition-transform', folded.includes(section.group) && 'rotate-90 rtl:-rotate-90')} />
+            </button>
+            <ul className={cx('space-y-0.5', folded.includes(section.group) && 'hidden')}>
               {section.items.map((item) => (
                 <li key={item.to}>
                   <NavLink
@@ -100,13 +116,13 @@ export default function AppShell({ nav, title, subtitle, roleLabel, banner, head
               <span className="hidden sm:inline">{t('language')}</span>
             </button>
             <div className="hidden h-8 w-px bg-white/30 sm:block" />
-            <div className="flex items-center gap-2.5 ps-1">
+            <Link to={accountPath} title={t('acc_security')} aria-label={t('acc_security')} className="flex items-center gap-2.5 rounded-lg p-1 hover:bg-white/15">
               <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-sm font-bold text-brand-700 shadow-sm ring-2 ring-white/40">{user?.name?.[0]?.toUpperCase()}</div>
               <div className="hidden min-w-0 leading-tight md:block">
                 <p className="truncate text-sm font-semibold text-white">{user?.name}</p>
                 <p className="truncate text-xs text-white/75">{user?.roles?.map(roleLabel).join('، ')}</p>
               </div>
-            </div>
+            </Link>
             <button onClick={logout} className="rounded-lg p-2 text-white/90 hover:bg-white/15 hover:text-white" title={t('logout')} aria-label={t('logout')}>
               <LogOut className="h-[18px] w-[18px] rtl:-scale-x-100" />
             </button>
@@ -117,7 +133,7 @@ export default function AppShell({ nav, title, subtitle, roleLabel, banner, head
           <PageIconContext.Provider value={pageIcon}>
             <Suspense fallback={<LoadingBlock />}>
               <div key={`${location.pathname}|${branch}`} className="animate-page">
-                <Outlet />
+                <ErrorBoundary resetKey={location.pathname}><Outlet /></ErrorBoundary>
               </div>
             </Suspense>
           </PageIconContext.Provider>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { ArrowRight, Ban, Banknote, Printer, Repeat2 } from 'lucide-react';
-import { api } from '../../lib/api';
+import { api, openFile } from '../../lib/api';
 import { useResource } from '../../lib/hooks';
 import { useI18n } from '../../lib/i18n';
 import { useAuth } from '../../lib/auth';
@@ -16,6 +16,7 @@ export default function InvoiceDetail() {
   const { t } = useI18n();
   const { can } = useAuth();
   const { money, date, dateTime, org } = useOrg();
+  const toast = useToast();
   const inv = useResource(`/invoices/${id}`);
   const [modal, setModal] = useState(null);
   const [sp, setSp] = useSearchParams();
@@ -45,6 +46,7 @@ export default function InvoiceDetail() {
               <Button variant="secondary" icon={Repeat2} onClick={() => setModal('transfer')}>{t('wf_tr_button')}</Button>
             )}
             <Button variant="secondary" icon={Printer} onClick={() => window.print()}>{t('print')}</Button>
+            <Button variant="secondary" onClick={() => openFile(`/invoices/${i.id}/pdf`).catch(toast.apiError)}>{t('pdf')}</Button>
             {!isVoid && can('invoices.void') && <Button variant="danger-ghost" icon={Ban} onClick={() => setModal('void')}>{t('invoice_void')}</Button>}
           </div>
         }
@@ -98,7 +100,7 @@ export default function InvoiceDetail() {
           <dl className="w-full max-w-xs space-y-1.5 text-sm">
             <Line label={t('subtotal')} value={money(i.subtotal)} />
             {Number(i.discount) > 0 && <Line label={t('invoice_discount')} value={`- ${money(i.discount)}`} />}
-            {Number(i.tax) > 0 && <Line label={t('tax')} value={money(i.tax)} />}
+            {Number(i.tax) > 0 && <Line label={i.tax_rate ? t('tax_auto', { name: i.tax_name, rate: Number(i.tax_rate) }) : t('tax')} value={money(i.tax)} />}
             <Line label={t('total')} value={money(i.total)} strong />
             <Line label={t('paid')} value={money(i.paid_amount)} />
             {/* The insurer's part is not the patient's debt: it is followed in insurance claims. */}

@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { CalendarClock, CalendarPlus, Check, ChevronLeft, ChevronRight, CircleSlash, ClipboardPen, DoorOpen, FilePlus2, Play, Square, UserX, XCircle } from 'lucide-react';
+import { CalendarClock, CalendarPlus, Check, ChevronLeft, ChevronRight, CircleSlash, ClipboardPen, DoorOpen, FilePlus2, MessageCircle, Play, Square, UserX, XCircle } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useResource } from '../../lib/hooks';
 import { useI18n } from '../../lib/i18n';
 import { useAuth, useDeskBilling } from '../../lib/auth';
 import { patientName, shiftDay, useOrg } from '../../lib/org';
-import { Button, Card, EmptyState, ErrorState, Field, Input, LoadingBlock, Modal, PageHeader, Select, cx, useToast } from '../../components/ui';
+import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, LoadingBlock, Modal, PageHeader, Select, cx, useToast } from '../../components/ui';
 import { AppointmentStatusBadge, VisitOrderStatusBadge } from '../../components/tenant';
 import { SessionTimer, sheetLink, useSessionActions } from '../../components/session';
 import AppointmentFormModal from './AppointmentForm';
@@ -67,6 +67,23 @@ export default function Appointments() {
       list.reload();
     } catch (e) {
       toast.apiError(e);
+    }
+  };
+
+  // Opens WhatsApp with the message written; the desk presses send. The tab opens first (pop-up blockers).
+  const remind = async (a) => {
+    const tab = window.open('', '_blank');
+    try {
+      const { whatsapp_url: url } = (await api.get(`/appointments/${a.id}/reminder-text`)).data;
+      if (!url) throw new Error('phone');
+      if (tab) {
+        tab.opener = null;
+        tab.location.replace(url);
+      } else window.location.assign(url);
+    } catch (e) {
+      tab?.close();
+      if (e.message === 'phone') toast.error(t('rm_no_phone'));
+      else toast.apiError(e);
     }
   };
 
@@ -143,6 +160,7 @@ export default function Appointments() {
                       <Link to={`/app/patients/${a.patient?.id}`} className="truncate font-semibold text-slate-900 hover:text-brand-700">{patientName(a.patient)}</Link>
                       <span className="num text-xs text-slate-400">{a.patient?.file_number}</span>
                       <AppointmentStatusBadge status={a.status} />
+                      {a.source === 'portal' && <Badge tone="violet">{t('appt_portal')}</Badge>}
                       <SessionTimer appointment={a} />
                       {a.visit_order && <VisitOrderStatusBadge status={a.visit_order.status} />}
                     </div>
@@ -166,6 +184,9 @@ export default function Appointments() {
                     )}
                     {manage && ['scheduled', 'confirmed'].includes(a.status) && (
                       <Button size="sm" variant="ghost" icon={CalendarClock} onClick={() => setEditing(a)}>{t('appt_reschedule')}</Button>
+                    )}
+                    {manage && ['scheduled', 'confirmed'].includes(a.status) && a.patient?.phone && (
+                      <Button size="sm" variant="ghost" icon={MessageCircle} title={t('rm_whatsapp')} aria-label={t('rm_whatsapp')} onClick={() => remind(a)} />
                     )}
                     {can('invoices.create') && ['arrived', 'in_progress', 'completed'].includes(a.status) && (
                       <Button size="sm" variant="ghost" icon={FilePlus2} onClick={() => navigate(`/app/${desk ? 'reception' : 'invoices/new'}?patient=${a.patient_id}&appointment=${a.id}`)}>{t('invoice_new')}</Button>

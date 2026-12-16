@@ -10,7 +10,8 @@ import { InvoiceStatusBadge } from '../../components/tenant';
 export default function Invoices() {
   const { t } = useI18n();
   // Dental clinics issue invoices from the reception desk only; here they open, print and take payments.
-  const canCreate = useAuth().can('invoices.create') && !useDeskBilling();
+  const desk = useDeskBilling();
+  const canCreate = useAuth().can('invoices.create') && !desk;
   const { money, date } = useOrg();
   const navigate = useNavigate();
   const list = useList('/invoices', { sort: '-issued_at' });

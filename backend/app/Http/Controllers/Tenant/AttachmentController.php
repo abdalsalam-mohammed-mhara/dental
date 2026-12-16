@@ -86,12 +86,38 @@ class AttachmentController extends Controller
         abort_unless($this->visible($request->user(), $attachment), 404);
         abort_unless(Storage::disk('local')->exists($attachment->path), 404, 'الملف غير موجود على الخادم.');
 
-        return Storage::disk('local')->response($attachment->path, $attachment->original_name, [
-            'Content-Type' => $attachment->mime,
+        $thumb = $request->boolean('thumb') ? $this->thumbnail($attachment) : null;
+
+        return Storage::disk('local')->response($thumb ?? $attachment->path, $attachment->original_name, [
+            'Content-Type' => $thumb ? 'image/jpeg' : $attachment->mime,
             'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
             'Content-Security-Policy' => "default-src 'none'; sandbox",
         ]);
+    }
+
+    /** A 360 px preview kept beside the file; null when one cannot be made (PDF, huge image). */
+    protected function thumbnail(PatientAttachment $attachment): ?string
+    {
+        $disk = Storage::disk('local');
+        $thumb = $attachment->path.'.thumb.jpg';
+        if ($disk->exists($thumb)) {
+            return $thumb;
+        }
+        $size = str_starts_with($attachment->mime, 'image/') ? @getimagesize($disk->path($attachment->path)) : false;
+        if (! $size || $size[0] * $size[1] > 30_000_000) {
+            return null;
+        }
+        $image = @imagecreatefromstring($disk->get($attachment->path));
+        $small = $image ? imagescale($image, min(360, $size[0])) : false;
+        if (! $small) {
+            return null;
+        }
+        ob_start();
+        imagejpeg($small, null, 75);
+        $disk->put($thumb, ob_get_clean());
+
+        return $thumb;
     }
 
     /** Archived, not erased: the file stays on the server with the rest of the medical history. */

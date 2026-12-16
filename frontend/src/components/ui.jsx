@@ -324,7 +324,7 @@ export const useToast = () => useContext(ToastContext)();
 
 /**
  * columns: [{ key, label, render?(row), sortable?, className? }]
- * On small screens the table scrolls inside its card instead of the page.
+ * On phones every row becomes a card (first column = its title), so nothing scrolls sideways.
  */
 export function DataTable({ columns, rows, loading, error, onRetry, sort, onSort, onRowClick, empty, rowKey = 'id' }) {
   if (error) return <ErrorState error={error} onRetry={onRetry} />;
@@ -334,8 +334,28 @@ export function DataTable({ columns, rows, loading, error, onRetry, sort, onSort
   const sortKey = sort?.replace(/^-/, '');
   const desc = sort?.startsWith('-');
 
+  const cell = (c, row) => (c.render ? c.render(row) : row[c.key] ?? '—');
+  const [head, ...rest] = columns;
+
   return (
-    <div className={cx('scroll-thin -mx-4 overflow-x-auto sm:-mx-5', loading && 'opacity-60')}>
+    <>
+    <ul className={cx('-mx-4 divide-y divide-slate-100 sm:hidden print:hidden', loading && 'opacity-60')}>
+      {rows.map((row) => (
+        <li key={row[rowKey]} onClick={onRowClick ? () => onRowClick(row) : undefined} className={cx('px-4 py-3 text-sm', onRowClick && 'cursor-pointer active:bg-brand-50/60')}>
+          <div className="font-medium text-slate-900">{cell(head, row)}</div>
+          <dl className="mt-1.5 space-y-1">
+            {rest.filter((c) => c.label).map((c) => (
+              <div key={c.key} className="flex items-start justify-between gap-3">
+                <dt className="shrink-0 text-xs leading-5 text-slate-500">{c.label}</dt>
+                <dd className="min-w-0 text-end">{cell(c, row)}</dd>
+              </div>
+            ))}
+          </dl>
+          {rest.filter((c) => !c.label).map((c) => <div key={c.key} className="mt-2">{cell(c, row)}</div>)}
+        </li>
+      ))}
+    </ul>
+    <div className={cx('scroll-thin -mx-5 hidden overflow-x-auto sm:block print:block', loading && 'opacity-60')}>
       <table className="w-full min-w-[640px] text-sm">
         <thead>
           <tr className="border-b border-brand-100 bg-brand-50/80 text-start text-xs font-semibold uppercase tracking-wide text-brand-800">
@@ -358,7 +378,7 @@ export function DataTable({ columns, rows, loading, error, onRetry, sort, onSort
             <tr key={row[rowKey]} onClick={onRowClick ? () => onRowClick(row) : undefined} className={cx('transition', onRowClick && 'cursor-pointer hover:bg-brand-50/40')}>
               {columns.map((c) => (
                 <td key={c.key} className={cx('px-4 py-3 align-middle first:ps-4 sm:first:ps-5 last:pe-4 sm:last:pe-5', c.className)}>
-                  {c.render ? c.render(row) : row[c.key] ?? '—'}
+                  {cell(c, row)}
                 </td>
               ))}
             </tr>
@@ -366,6 +386,7 @@ export function DataTable({ columns, rows, loading, error, onRetry, sort, onSort
         </tbody>
       </table>
     </div>
+    </>
   );
 }
 

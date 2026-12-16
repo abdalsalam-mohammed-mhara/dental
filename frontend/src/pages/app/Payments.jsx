@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Ban, Banknote, Printer } from 'lucide-react';
-import { api } from '../../lib/api';
+import { api, openFile } from '../../lib/api';
 import { useList, useResource } from '../../lib/hooks';
 import { useI18n } from '../../lib/i18n';
 import { useAuth } from '../../lib/auth';
 import { patientName, useOrg } from '../../lib/org';
-import { Button, Card, DataTable, DefinitionList, ErrorState, Field, Input, LoadingBlock, Modal, PageHeader, Pagination, SearchInput, Select } from '../../components/ui';
+import { Button, Card, DataTable, DefinitionList, ErrorState, Field, Input, LoadingBlock, Modal, PageHeader, Pagination, SearchInput, Select, useToast } from '../../components/ui';
 import { InvoiceStatusBadge, OrgFooter, OrgLetterhead, PaymentStatusBadge } from '../../components/tenant';
 import PaymentFormModal, { PAYMENT_METHODS } from './PaymentForm';
 import { VoidModal } from './InvoiceDetail';
@@ -60,6 +60,7 @@ export default function Payments() {
 
 function ReceiptModal({ id, onClose, onChanged }) {
   const { t } = useI18n();
+  const toast = useToast();
   const { can } = useAuth();
   const { money, dateTime, org } = useOrg();
   const res = useResource(`/payments/${id}`);
@@ -79,6 +80,7 @@ function ReceiptModal({ id, onClose, onChanged }) {
           <>
             {p.status === 'valid' && can('payments.void') && <Button variant="danger-ghost" icon={Ban} onClick={() => setVoiding(true)}>{t('payment_void')}</Button>}
             <Button variant="secondary" icon={Printer} onClick={() => window.print()}>{t('print')}</Button>
+            <Button variant="secondary" onClick={() => openFile(`/payments/${p.id}/pdf`).catch(toast.apiError)}>{t('pdf')}</Button>
             <Button variant="secondary" onClick={onClose}>{t('close')}</Button>
           </>
         )}

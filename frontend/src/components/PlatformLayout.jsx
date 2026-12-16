@@ -1,4 +1,4 @@
-import { Building2, CreditCard, FileClock, Gauge, LayoutGrid, LifeBuoy, Package, Receipt, Ticket, Users } from 'lucide-react';
+import { Activity, Building2, CreditCard, FileClock, Gauge, LayoutGrid, LifeBuoy, Package, Receipt, Ticket, Users } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../lib/i18n';
 import AppShell from './AppShell';
@@ -19,6 +19,7 @@ const NAV = [
     { to: '/platform/users', icon: Users, label: 'nav_users', perm: 'platform.users.manage' },
     { to: '/platform/support', icon: LifeBuoy, label: 'nav_support', perm: 'platform.support.manage' },
     { to: '/platform/audit', icon: FileClock, label: 'nav_audit', perm: 'platform.audit.view' },
+    { to: '/platform/system', icon: Activity, label: 'nav_system', perm: 'platform.audit.view' },
   ] },
 ];
 
@@ -26,5 +27,5 @@ export default function PlatformLayout() {
   const { can } = useAuth();
   const { t } = useI18n();
   const nav = NAV.map((s) => ({ ...s, items: s.items.filter((i) => can(i.perm)) }));
-  return <AppShell nav={nav} title={t('app_short')} subtitle={t('platform_admin')} roleLabel={(r) => t(`role_${r.code}`)} />;
+  return <AppShell accountPath="/platform/account" nav={nav} title={t('app_short')} subtitle={t('platform_admin')} roleLabel={(r) => t(`role_${r.code}`)} />;
 }
