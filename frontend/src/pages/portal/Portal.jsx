@@ -8,6 +8,7 @@ import { useI18n } from '../../lib/i18n';
 import { patientName, useOrg } from '../../lib/org';
 import { Badge, Button, Card, DefinitionList, EmptyState, ErrorState, Field, Input, LoadingBlock, Modal, cx, useToast } from '../../components/ui';
 import { AppointmentStatusBadge, InvoiceStatusBadge, OrgFooter, OrgLetterhead } from '../../components/tenant';
+import RecordSharingCard from '../../components/RecordSharing';
 
 /**
  * The patient app. Every endpoint behind it (/portal/*) is pinned server-side to the signed-in
@@ -395,6 +396,7 @@ export function PortalAccount() {
           </Card>
         )}
       </Loader>
+      <RecordSharingCard path="/portal/record-sharing" patientView />
       <Card title={t('pt_change_password')}>
         <form onSubmit={save} className="grid max-w-sm gap-4">
           <Field label={t('pt_current_password')} error={form.errors.current_password}><Input type="password" autoComplete="current-password" value={v.current_password} onChange={(e) => form.set('current_password', e.target.value)} required /></Field>

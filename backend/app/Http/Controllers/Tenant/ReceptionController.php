@@ -9,10 +9,12 @@ use App\Models\Patient;
 use App\Models\PatientInsurance;
 use App\Models\Payment;
 use App\Models\Service;
+use App\Models\VisitOrder;
 use App\Services\AppointmentService;
 use App\Services\BillingService;
 use App\Services\DentalService;
 use App\Services\InsuranceService;
+use App\Services\VisitOrderService;
 use App\Support\Tenancy\BranchContext;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
@@ -42,6 +44,7 @@ class ReceptionController extends Controller
         protected AppointmentService $appointments,
         protected InsuranceService $insurance,
         protected DentalService $dental,
+        protected VisitOrderService $visitOrders,
         protected TenantContext $tenant,
         protected BranchContext $branches,
     ) {}
@@ -63,7 +66,8 @@ class ReceptionController extends Controller
     /**
      * "Doctor notices": work the doctors finished that the desk has not billed yet —
      * completed treatment-plan procedures of doctors working in this branch, and visits marked
-     * completed in this branch (last 14 days) with no valid invoice.
+     * completed in this branch (last 14 days) with no valid invoice, and the work orders doctors
+     * sent from their app (services on teeth + materials). A visit that has an order shows as the order.
      */
     public function notices(): JsonResponse
     {
@@ -97,9 +101,40 @@ class ReceptionController extends Controller
             }
         }
 
+        $orders = VisitOrder::where('status', 'sent')
+            ->when($branch, fn ($q) => $q->where(fn ($w) => $w->where('branch_id', $branch)->orWhereNull('branch_id')))
+            ->with(['items', 'doctor:id,name', 'patient:id,file_number,first_name,last_name,phone,gender,date_of_birth', 'appointment:id,starts_at,started_at,finished_at'])
+            ->latest('id')->limit(100)->get();
+        foreach ($orders as $o) {
+            if (! $o->patient) {
+                continue;
+            }
+            $notices->push([
+                'type' => 'order',
+                'key' => 'o'.$o->id,
+                'at' => $o->created_at?->toIso8601String(),
+                'patient' => $o->patient,
+                'doctor' => $o->doctor ? ['id' => $o->doctor->id, 'name' => $o->doctor->name] : null,
+                'appointment_id' => $o->appointment_id,
+                'visit_order_id' => $o->id,
+                'order' => [
+                    'id' => $o->id, 'work_done' => $o->work_done, 'given' => $o->given, 'notes' => $o->notes,
+                    'started_at' => $o->appointment?->started_at?->toIso8601String(),
+                    'finished_at' => $o->appointment?->finished_at?->toIso8601String(),
+                    'items' => $o->items->map(fn ($i) => [
+                        'kind' => $i->kind, 'service_id' => $i->service_id, 'inventory_item_id' => $i->inventory_item_id,
+                        'description' => $i->description, 'teeth' => $i->teeth ?? [], 'quantity' => (float) $i->quantity, 'unit_price' => $i->unit_price,
+                    ])->values(),
+                ],
+                'title' => $o->items->pluck('description')->implode('، ') ?: ($o->work_done ? mb_substr($o->work_done, 0, 80) : 'طلب الطبيب'),
+                'by' => $o->doctor?->name,
+            ]);
+        }
+
         if ($this->tenant->organization()->hasModule('appointments')) {
             $visits = Appointment::where('status', 'completed')->where('starts_at', '>=', now()->subDays(14))
                 ->whereDoesntHave('invoices', fn ($q) => $q->where('status', '!=', 'void'))
+                ->whereDoesntHave('visitOrder')
                 ->with(['patient:id,file_number,first_name,last_name,phone,gender,date_of_birth', 'doctor:id,name', 'service:id,name,price,duration_minutes'])
                 ->orderByDesc('starts_at')->limit(100)->get();
             foreach ($visits as $a) {
@@ -123,6 +158,25 @@ class ReceptionController extends Controller
         return response()->json(['data' => $notices->sortByDesc('at')->values()]);
     }
 
+    /** Today's floor in the current branch: patients waiting (arrived) and in session, with timers. */
+    public function board(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermission('invoices.create') || $user->hasPermission('appointments.manage'), 403);
+        $tz = $this->tenant->organization()?->timezone ?: config('app.timezone');
+        $today = CarbonImmutable::now($tz);
+        $rows = Appointment::whereIn('status', ['arrived', 'in_progress', 'completed'])
+            ->whereBetween('starts_at', [$today->startOfDay()->utc(), $today->endOfDay()->utc()])
+            ->with(['patient:id,file_number,first_name,last_name,phone', 'doctor:id,name', 'service:id,name', 'visitOrder:id,appointment_id,status'])
+            ->orderBy('starts_at')->get();
+
+        return response()->json(['data' => [
+            'waiting' => $rows->where('status', 'arrived')->values(),
+            'in_progress' => $rows->where('status', 'in_progress')->values(),
+            'finished' => $rows->where('status', 'completed')->values(),
+        ]]);
+    }
+
     /** Close the visit: invoice + (insurance claim) + (payment) + (follow-up) in one go. */
     public function checkout(Request $request): JsonResponse
     {
@@ -135,6 +189,8 @@ class ReceptionController extends Controller
             'patient_id' => ['required', 'integer', Rule::exists('patients', 'id')->where('organization_id', $orgId)->whereNull('deleted_at')],
             'treated_on' => ['required', 'date_format:Y-m-d'],
             'appointment_id' => ['nullable', 'integer', Rule::exists('appointments', 'id')->where('organization_id', $orgId)->where('patient_id', $request->input('patient_id'))],
+            // The doctor's work order imported into this checkout: marked billed with the invoice.
+            'visit_order_id' => ['nullable', 'integer'],
             'items' => ['required', 'array', 'min:1', 'max:100'],
             'items.*.service_id' => ['nullable', 'integer'],
             'items.*.inventory_item_id' => ['nullable', 'integer', 'distinct'],
@@ -222,6 +278,9 @@ class ReceptionController extends Controller
                 'apply_credit' => true,
                 'items' => $items,
             ], $user);
+            if (! empty($data['visit_order_id'])) {
+                $this->visitOrders->markBilled((int) $data['visit_order_id'], (int) $invoice->patient_id, $invoice->id);
+            }
 
             $kindTotal = fn (string $kind) => $invoice->items->where('kind', $kind)->sum(fn ($i) => BillingService::cents($i->total));
             $servicesNet = $kindTotal('service');

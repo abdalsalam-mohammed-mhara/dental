@@ -133,3 +133,24 @@ function setPath(obj, path, value) {
 
 /** Converts '' to null for optional numeric fields before sending. */
 export const nullable = (v) => (v === '' || v === undefined ? null : v);
+
+/** Current time, refreshed every `ms` (live session timers). */
+export function useNow(ms = 1000) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(id);
+  }, [ms]);
+  return now;
+}
+
+/** Elapsed time "1:05:09" / "05:09" between an ISO start and now (or an ISO end). */
+export function elapsed(startIso, endOrNow = Date.now()) {
+  if (!startIso) return '—';
+  const end = typeof endOrNow === 'string' ? new Date(endOrNow).getTime() : endOrNow;
+  const s = Math.max(0, Math.floor((end - new Date(startIso).getTime()) / 1000));
+  const h = Math.floor(s / 3600);
+  const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+  const ss = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}

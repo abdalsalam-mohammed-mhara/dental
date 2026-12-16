@@ -34,12 +34,13 @@ class DentalController extends Controller
     {
         $this->access->authorizeView($request->user(), $patient, 'dental_chart.view');
 
-        $entries = DentalChartEntry::with(['recorder:id,name'])
-            ->where('patient_id', $patient->id)
+        $query = DentalChartEntry::with(['recorder:id,name'])->where('patient_id', $patient->id);
+        $entries = $this->access->scopeRecords($query, $request->user(), $patient, 'recorded_by')
             ->orderByDesc('recorded_at')->orderByDesc('id')->get();
 
         return response()->json(['data' => [
             'entries' => $entries,
+            'full_record' => $this->access->seesFullRecord($request->user(), $patient),
             'can_write' => $this->canWrite($request, $patient),
         ]]);
     }
@@ -79,8 +80,8 @@ class DentalController extends Controller
     {
         $this->access->authorizeView($request->user(), $patient, 'dental_chart.view');
 
-        $plans = TreatmentPlan::with(['doctor:id,name', 'items:id,treatment_plan_id,tooth,surfaces,status,description'])
-            ->where('patient_id', $patient->id)->latest('id')->get()
+        $query = TreatmentPlan::with(['doctor:id,name', 'items:id,treatment_plan_id,tooth,surfaces,status,description'])->where('patient_id', $patient->id);
+        $plans = $this->access->scopeRecords($query, $request->user(), $patient, 'doctor_id')->latest('id')->get()
             ->map(fn (TreatmentPlan $p) => [...$p->toArray(), 'totals' => $this->dental->totals($p)]);
 
         return response()->json(['data' => $plans, 'can_write' => $this->canWrite($request, $patient)]);

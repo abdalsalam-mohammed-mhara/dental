@@ -95,7 +95,11 @@ class LabController extends Controller
         if (! $user->hasPermission('lab.manage')) {
             $this->access->authorizeView($user, $patient, 'lab.view');
         }
-        $orders = LabOrder::with(['doctor:id,name', 'items'])->where('patient_id', $patient->id)->orderByDesc('ordered_at')->get();
+        $query = LabOrder::with(['doctor:id,name', 'items'])->where('patient_id', $patient->id);
+        if (! $user->hasPermission('lab.manage')) {
+            $this->access->scopeRecords($query, $user, $patient, 'doctor_id');
+        }
+        $orders = $query->orderByDesc('ordered_at')->get();
 
         return response()->json(['data' => $orders]);
     }

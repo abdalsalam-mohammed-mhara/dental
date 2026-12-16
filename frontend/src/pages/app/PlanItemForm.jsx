@@ -6,6 +6,7 @@ import { useAuth } from '../../lib/auth';
 import { useOrg } from '../../lib/org';
 import { Button, Field, Input, Modal, Select, Textarea, useToast } from '../../components/ui';
 import { ALL_TEETH, SurfacePicker } from '../../components/dental';
+import { fdiToPalmer } from '../../lib/teeth';
 
 const empty = { service_id: '', description: '', tooth: '', surfaces: '', phase: '1', price: '', discount: '', notes: '', chart_entry_id: '' };
 
@@ -104,7 +105,7 @@ export default function PlanItemFormModal({ open, planId, item, preset, findings
             <Select value={v.chart_entry_id} onChange={(e) => pickFinding(e.target.value)}>
               <option value="">—</option>
               {findings.map((f) => (
-                <option key={f.id} value={f.id}>{`${f.tooth}${f.surfaces ? ` ${f.surfaces}` : ''} — ${t(`cond_${f.condition}`)}`}</option>
+                <option key={f.id} value={f.id}>{`${fdiToPalmer(f.tooth)}${f.surfaces ? ` ${f.surfaces}` : ''} — ${t(`cond_${f.condition}`)}`}</option>
               ))}
             </Select>
           </Field>
@@ -112,7 +113,7 @@ export default function PlanItemFormModal({ open, planId, item, preset, findings
         <Field label={t('tooth')} error={errors.tooth} hint={t('optional')}>
           <Select dir="ltr" value={v.tooth} onChange={(e) => set({ tooth: e.target.value })}>
             <option value="">{t('no_tooth')}</option>
-            {ALL_TEETH.map((n) => <option key={n} value={n}>{n}</option>)}
+            {ALL_TEETH.map((n) => <option key={n} value={n}>{fdiToPalmer(n)}</option>)}
           </Select>
         </Field>
         <Field label={t('surfaces')} error={errors.surfaces} hint={t('optional')}>

@@ -37,6 +37,9 @@ const PT = {
 const A = {
   Home: lazy(() => import('./pages/app/Home')),
   Appointments: lazy(() => import('./pages/app/Appointments')),
+  MyDay: lazy(() => import('./pages/app/MyDay')),
+  SessionSheet: lazy(() => import('./pages/app/SessionSheet')),
+  MyPatients: lazy(() => import('./pages/app/MyPatients')),
   Patients: lazy(() => import('./pages/app/Patients')),
   PatientDetail: lazy(() => import('./pages/app/PatientDetail')),
   Invoices: lazy(() => import('./pages/app/Invoices')),
@@ -106,6 +109,9 @@ export default function App() {
           <Route index element={<A.Home />} />
           <Route path="reception" element={<Can perm="invoices.create"><A.Reception /></Can>} />
           <Route path="appointments" element={<Can perm="appointments.view"><A.Appointments /></Can>} />
+          <Route path="my-day" element={<Can perm="medical_records.write"><A.MyDay /></Can>} />
+          <Route path="visit-orders/new" element={<Can perm="medical_records.write"><A.SessionSheet /></Can>} />
+          <Route path="my-patients" element={<Can perm="medical_records.view_own"><A.MyPatients /></Can>} />
           <Route path="patients" element={<Can perm="patients.view"><A.Patients /></Can>} />
           <Route path="patients/:id" element={<Can perm="patients.view"><A.PatientDetail /></Can>} />
           <Route path="invoices" element={<Can perm="invoices.view"><A.Invoices /></Can>} />

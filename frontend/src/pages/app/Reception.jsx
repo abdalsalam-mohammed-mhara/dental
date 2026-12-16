@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import {
-  Banknote, Bell, CalendarDays, CalendarPlus, CheckCircle2, ClipboardList, Clock, CreditCard, Eraser, FileCheck2, Landmark, Minus, Package,
+  Activity, Banknote, Bell, CalendarDays, CalendarPlus, CheckCircle2, ClipboardList, Clock, CreditCard, Eraser, FileCheck2, Landmark, Minus, Package,
   Percent, Plus, Search, ShieldCheck, Stethoscope, Trash2, UserPlus, UserRound, Wallet, X,
 } from 'lucide-react';
 import { api } from '../../lib/api';
@@ -11,6 +11,9 @@ import { useAuth } from '../../lib/auth';
 import { patientName, shiftDay, useOrg } from '../../lib/org';
 import { Badge, Button, EmptyState, ErrorState, Field, Input, LoadingBlock, Modal, Select, Spinner, Textarea, cx, useToast } from '../../components/ui';
 import { AppointmentStatusBadge, PatientPicker } from '../../components/tenant';
+import { TeethChips } from '../../components/teeth';
+import { SessionTimer } from '../../components/session';
+import { fdiToPalmer } from '../../lib/teeth';
 import PatientFormModal from './PatientForm';
 import AppointmentFormModal from './AppointmentForm';
 import PaymentFormModal from './PaymentForm';
@@ -83,6 +86,12 @@ export default function Reception() {
   const doctors = useResource(can('appointments.view') ? '/doctors' : null);
   const [noticesV, setNoticesV] = useState(0);
   const notices = useResource('/reception/notices', { _v: noticesV });
+  const board = useResource(can('appointments.view') ? '/reception/board' : null, { _v: noticesV });
+  // Doctors send orders and finish sessions while the desk works: refresh both every 30 s.
+  useEffect(() => {
+    const id = setInterval(() => document.visibilityState === 'visible' && setNoticesV((v) => v + 1), 30000);
+    return () => clearInterval(id);
+  }, []);
   const accounts = useResource(canPay && modules.includes('finance') ? '/cash-accounts' : null);
 
   const [tab, setTab] = useState('services');
@@ -93,6 +102,7 @@ export default function Reception() {
   const [rate, setRate] = useState('');
   const [patient, setPatient] = useState(null);
   const [appointmentId, setAppointmentId] = useState(null);
+  const [visitOrderId, setVisitOrderId] = useState(null);
   const [treatedOn, setTreatedOn] = useState('');
   const [lines, setLines] = useState([]);
   const [discount, setDiscount] = useState('');
@@ -204,6 +214,7 @@ export default function Reception() {
     setPolicyId('');
     setCoverage('');
     setAppointmentId(null);
+    setVisitOrderId(null);
     clearErr('patient_id');
     // Plan procedures belong to the previous patient.
     setLines((ls) => ls.filter((l) => l.kind !== 'procedure'));
@@ -225,6 +236,7 @@ export default function Reception() {
     setFollowDate('');
     setInstructions('');
     setAppointmentId(null);
+    setVisitOrderId(null);
     setErrors({});
   };
 
@@ -232,7 +244,28 @@ export default function Reception() {
   const loadNotice = (n, keepPatient = false) => {
     if (!keepPatient && (!patient || patient.id !== n.patient.id)) pickPatient(n.patient);
     if (n.doctor) setDoctor((doctors.data?.data || []).find((d) => d.id === n.doctor.id) || n.doctor);
-    if (n.type === 'visit') {
+    if (n.type === 'order') {
+      // The doctor's work order: one line per tooth for services, materials by quantity.
+      setVisitOrderId(n.visit_order_id);
+      setAppointmentId(n.appointment_id || null);
+      setTreatedOn(ymd(n.at));
+      const add = [];
+      const missing = [];
+      n.order.items.forEach((it, i) => {
+        if (it.kind === 'service') {
+          const s = services.find((x) => x.id === it.service_id);
+          if (!s) return missing.push(it.description);
+          if (it.teeth?.length) it.teeth.forEach((tooth) => add.push({ key: `o${n.visit_order_id}-${i}-${tooth}`, kind: 'service', ref: s, qty: '1', tooth }));
+          else add.push({ key: `o${n.visit_order_id}-${i}`, kind: 'service', ref: s, qty: String(Number(it.quantity) || 1), tooth: '' });
+        } else {
+          const p = products.find((x) => x.id === it.inventory_item_id);
+          if (!p) return missing.push(it.description);
+          add.push({ key: `i${p.id}`, kind: 'product', ref: p, qty: String(Math.min(Number(it.quantity) || 1, Number(p.quantity))) });
+        }
+      });
+      setLines((ls) => [...ls.filter((l) => !add.some((a) => a.key === l.key)), ...add]);
+      if (missing.length) toast.error(t('wf_rc_missing', { items: missing.join('، ') }));
+    } else if (n.type === 'visit') {
       setAppointmentId(n.appointment_id);
       setTreatedOn(ymd(n.at));
       const s = n.service && (services.find((x) => x.id === n.service.id) || n.service);
@@ -245,12 +278,19 @@ export default function Reception() {
 
   // Opened from an appointment, a patient file or a treatment plan (?patient=&appointment=&procedures=):
   // bring that visit / those procedures in once the notices and the catalog are loaded.
-  const preload = useRef(params.get('patient') ? Object.fromEntries(params) : null);
+  const preload = useRef(params.get('patient') || params.get('order') ? Object.fromEntries(params) : null);
   useEffect(() => {
     const p = preload.current;
     if (!p || !notices.data || !catalog.data) return;
     preload.current = null;
     setParams({}, { replace: true });
+    // From a notification: ?order=ID — the doctor's work order.
+    if (p.order) {
+      const n = notices.data.data.find((x) => String(x.visit_order_id) === p.order);
+      if (n) loadNotice(n);
+      else toast.error(t('wf_rc_order_gone'));
+      return;
+    }
     const procs = (p.procedures || '').split(',').filter(Boolean).map(Number);
     const hits = notices.data.data.filter((n) => String(n.patient.id) === p.patient
       && ((p.appointment && String(n.appointment_id) === p.appointment) || (n.procedure && procs.includes(n.procedure.id))));
@@ -282,6 +322,7 @@ export default function Reception() {
         commission_rate: Number(rate),
         patient_id: patient.id,
         appointment_id: appointmentId,
+        visit_order_id: visitOrderId,
         treated_on: treatedOn,
         items: lines.map((l) => (l.kind === 'service'
           ? { service_id: l.ref.id, quantity: l.qty || 1, tooth_number: l.tooth || null }
@@ -338,6 +379,7 @@ export default function Reception() {
           <ToolButton tone="light" icon={Eraser} disabled={!lines.length} onClick={() => { reset(); toast.success(t('rc_cleared')); }}>{t('rc_clear')}</ToolButton>
           <ToolButton tone="violet" icon={Bell} badge={noticeCount} onClick={() => setModal('notices')}>{t('rc_notices')}</ToolButton>
         </div>
+        <FloorStrip board={board.data?.data} />
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_420px]">
@@ -476,7 +518,7 @@ export default function Reception() {
                         {l.kind === 'procedure' ? l.ref.description : l.ref.name}
                         {l.kind === 'service' && <Badge tone="blue">{t('rc_service')}</Badge>}
                         {l.kind === 'product' && <Badge tone="amber">{t('rc_material')}</Badge>}
-                        {l.kind === 'procedure' && <Badge tone="brand">{t('rc_from_plan')}{l.ref.tooth ? ` · ${l.ref.tooth}` : ''}</Badge>}
+                        {l.kind === 'procedure' && <Badge tone="brand">{t('rc_from_plan')}{l.ref.tooth ? ` · ${fdiToPalmer(l.ref.tooth)}` : ''}</Badge>}
                       </p>
                       <button type="button" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} className="rounded p-1 text-rose-500 hover:bg-rose-50" aria-label={t('remove_line')}><Trash2 className="h-4 w-4" /></button>
                     </div>
@@ -631,14 +673,29 @@ export default function Reception() {
                 <div className="min-w-0">
                   <p className="flex flex-wrap items-center gap-2 font-medium text-slate-900">
                     {patientName(n.patient)}
-                    <Badge tone={n.type === 'visit' ? 'blue' : 'brand'}>{t(n.type === 'visit' ? 'rc_notice_visit' : 'rc_notice_procedure')}</Badge>
+                    <Badge tone={{ visit: 'blue', order: 'violet' }[n.type] || 'brand'}>{t({ visit: 'rc_notice_visit', order: 'wf_rc_notice_order' }[n.type] || 'rc_notice_procedure')}</Badge>
                   </p>
-                  <p className="text-xs text-slate-500">
-                    {n.title || '—'}{n.procedure?.tooth ? ` · ${n.procedure.tooth}` : ''} · {n.doctor?.name || n.by || '—'} · <span className="num">{date(n.at)}</span>
-                  </p>
+                  {n.type === 'order' ? (
+                    <div className="mt-1 space-y-1 text-xs text-slate-600">
+                      {n.order.items.map((it, i) => (
+                        <p key={i} className="flex flex-wrap items-center gap-1">
+                          <span className="font-medium text-slate-700">{it.description}</span>
+                          {it.kind === 'product' ? <Badge tone="amber">× {Number(it.quantity)}</Badge> : <TeethChips teeth={it.teeth} />}
+                        </p>
+                      ))}
+                      {n.order.work_done && <p className="text-slate-500">{t('wf_work_done')}: {n.order.work_done}</p>}
+                      {n.order.given && <p className="text-slate-500">{t('wf_given')}: {n.order.given}</p>}
+                      <p className="text-slate-400">{n.doctor?.name || '—'} · <span className="num">{date(n.at)}</span></p>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-500">
+                      {n.title || '—'}{n.procedure?.tooth ? ` · ${fdiToPalmer(n.procedure.tooth)}` : ''} · {n.doctor?.name || n.by || '—'} · <span className="num">{date(n.at)}</span>
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   {n.procedure && <b className="num">{money(n.procedure.total)}</b>}
+                  {n.order && <b className="num">{money(n.order.items.reduce((s, it) => s + Number(it.unit_price) * Number(it.quantity), 0))}</b>}
                   <Button size="sm" variant="secondary" icon={Plus} onClick={() => loadNotice(n)}>{t('rc_load')}</Button>
                 </div>
               </li>
@@ -646,6 +703,32 @@ export default function Reception() {
           </ul>
         )}
       </Modal>
+    </div>
+  );
+}
+
+/** Patients waiting and in session right now (today, this branch), with live timers. */
+function FloorStrip({ board }) {
+  const { t } = useI18n();
+  const { time } = useOrg();
+  if (!board || (!board.in_progress.length && !board.waiting.length)) return null;
+  const chip = (a, live) => (
+    <li key={a.id} className={cx('flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs ring-1', live ? 'bg-amber-50 ring-amber-200' : 'bg-white ring-slate-200')}>
+      <span className="font-semibold text-slate-800">{patientName(a.patient)}</span>
+      <span className="text-slate-500">{a.doctor?.name}</span>
+      {live ? <SessionTimer appointment={a} /> : <span className="num text-slate-400">{time(a.starts_at)}</span>}
+    </li>
+  );
+  return (
+    <div className="mt-3 grid gap-2 border-t border-brand-100 pt-3 md:grid-cols-2">
+      <div>
+        <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-amber-700"><Activity className="h-3.5 w-3.5" />{t('wf_rc_in_session', { n: board.in_progress.length })}</p>
+        <ul className="flex flex-wrap gap-1.5">{board.in_progress.length ? board.in_progress.map((a) => chip(a, true)) : <li className="text-xs text-slate-400">—</li>}</ul>
+      </div>
+      <div>
+        <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-sky-700"><Clock className="h-3.5 w-3.5" />{t('wf_rc_waiting', { n: board.waiting.length })}</p>
+        <ul className="flex flex-wrap gap-1.5">{board.waiting.length ? board.waiting.map((a) => chip(a, false)) : <li className="text-xs text-slate-400">—</li>}</ul>
+      </div>
     </div>
   );
 }

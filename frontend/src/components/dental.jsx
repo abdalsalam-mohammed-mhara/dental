@@ -1,7 +1,11 @@
 import { useI18n } from '../lib/i18n';
+import { fdiToPalmer } from '../lib/teeth';
 import { Badge, cx } from './ui';
 
-/** FDI numbering, drawn from the dentist's view: the patient's right side is on the left. */
+/**
+ * Teeth are stored in FDI numbering (11…48, 51…85) and SHOWN in Palmer notation (UR1…LL8,
+ * URA…LLE), drawn from the dentist's view: the patient's right side is on the left.
+ */
 export const DENTITION = {
   permanent: {
     upper: [['18', '17', '16', '15', '14', '13', '12', '11'], ['21', '22', '23', '24', '25', '26', '27', '28']],
@@ -62,14 +66,14 @@ function Tooth({ tooth, findings, selected, planned, onSelect, numberBelow }) {
   const has = (c) => whole.includes(c);
   const codes = whole.filter((c) => !['missing', 'needs_extraction', 'crown'].includes(c));
   const label = [
-    t('tooth_n', { n: tooth }),
+    t('tooth_n', { n: fdiToPalmer(tooth) }),
     ...findings.map((f) => `${t(`cond_${f.condition}`)}${f.surfaces ? ` (${f.surfaces})` : ''}`),
     planned ? t('planned_marker') : null,
   ].filter(Boolean).join('، ');
 
   const number = (
     <span className={cx('num flex items-center gap-0.5 text-[11px] leading-none', selected ? 'font-bold text-brand-700' : 'text-slate-500')}>
-      {tooth}
+      {fdiToPalmer(tooth)}
       {planned && <span className="inline-block h-1.5 w-1.5 rounded-full bg-brand-500" aria-hidden />}
     </span>
   );
@@ -207,4 +211,4 @@ export function PlanItemStatusBadge({ status }) {
   return <Badge tone={{ planned: 'blue', completed: 'green', cancelled: 'slate' }[status]}>{t(`ti_${status}`)}</Badge>;
 }
 
-export const toothLabel = (item, t) => (item.tooth ? `${item.tooth}${item.surfaces ? ` ${item.surfaces}` : ''}` : t('no_tooth'));
+export const toothLabel = (item, t) => (item.tooth ? `${fdiToPalmer(item.tooth)}${item.surfaces ? ` ${item.surfaces}` : ''}` : t('no_tooth'));

@@ -34,7 +34,7 @@ class Appointment extends Model
 
     protected function casts(): array
     {
-        return ['starts_at' => 'datetime', 'ends_at' => 'datetime'];
+        return ['starts_at' => 'datetime', 'ends_at' => 'datetime', 'started_at' => 'datetime', 'finished_at' => 'datetime'];
     }
 
     public function patient(): BelongsTo
@@ -45,6 +45,11 @@ class Appointment extends Model
     public function doctor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'doctor_id');
+    }
+
+    public function visitOrder(): HasOne
+    {
+        return $this->hasOne(VisitOrder::class)->where('status', '!=', 'cancelled');
     }
 
     public function invoices(): HasMany

@@ -125,4 +125,9 @@ class Invoice extends Model
     {
         return $this->belongsTo(Appointment::class);
     }
+
+    public function doctorTransfers(): HasMany
+    {
+        return $this->hasMany(InvoiceDoctorTransfer::class)->latest('id');
+    }
 }

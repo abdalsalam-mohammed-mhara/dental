@@ -145,3 +145,11 @@ export function OrgFooter({ org }) {
   if (!org?.invoice_footer) return null;
   return <p className="mt-6 whitespace-pre-line border-t border-slate-100 pt-3 text-center text-xs leading-5 text-slate-500">{org.invoice_footer}</p>;
 }
+
+const ORDER_TONES = { sent: 'amber', billed: 'green', cancelled: 'slate' };
+
+/** Doctor work order: sent to the desk → billed (invoice) or cancelled. */
+export function VisitOrderStatusBadge({ status }) {
+  const { t } = useI18n();
+  return <Badge tone={ORDER_TONES[status]}>{t(`wf_os_${status}`)}</Badge>;
+}

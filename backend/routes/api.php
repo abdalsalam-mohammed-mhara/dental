@@ -82,6 +82,8 @@ Route::prefix('v1')->group(function () {
             Route::get('lab-results', [Portal\PortalController::class, 'labResults']);
             Route::get('prescriptions', [Portal\PortalController::class, 'prescriptions']);
             Route::post('password', [Portal\PortalController::class, 'changePassword'])->middleware('throttle:login');
+            Route::get('record-sharing', [Portal\PortalController::class, 'recordSharing']);
+            Route::put('record-sharing', [Portal\PortalController::class, 'updateRecordSharing']);
         });
 
         Route::middleware(['user.type:staff', 'tenant'])->group(function () {
@@ -125,7 +127,18 @@ Route::prefix('v1')->group(function () {
                 Route::get('appointments/{appointment}', [Tenant\AppointmentController::class, 'show']);
                 Route::patch('appointments/{appointment}', [Tenant\AppointmentController::class, 'update']);
                 Route::post('appointments/{appointment}/status', [Tenant\AppointmentController::class, 'changeStatus']);
+                // Session timer: the doctor starts and finishes the visit from his app.
+                Route::post('appointments/{appointment}/start', [Tenant\AppointmentController::class, 'start']);
+                Route::post('appointments/{appointment}/finish', [Tenant\AppointmentController::class, 'finish']);
             });
+
+            // In-app notifications (the bell) and the doctor's own patients.
+            Route::get('notifications', [Tenant\NotificationController::class, 'index']);
+            Route::post('notifications/read-all', [Tenant\NotificationController::class, 'readAll']);
+            Route::post('notifications/{id}/read', [Tenant\NotificationController::class, 'read'])->whereNumber('id');
+            Route::get('my-patients', [Tenant\DoctorPatientsController::class, 'index'])->middleware('module:patients');
+            Route::get('patients/{patient}/record-sharing', [Tenant\DoctorPatientsController::class, 'sharing'])->middleware('module:patients');
+            Route::put('patients/{patient}/record-sharing', [Tenant\DoctorPatientsController::class, 'updateSharing'])->middleware('module:patients');
 
             Route::middleware('module:billing')->group(function () {
                 Route::get('services', [Tenant\ServiceController::class, 'index']);
@@ -137,6 +150,7 @@ Route::prefix('v1')->group(function () {
                 Route::post('invoices', [Tenant\BillingController::class, 'storeInvoice']);
                 Route::get('invoices/{invoice}', [Tenant\BillingController::class, 'showInvoice']);
                 Route::post('invoices/{invoice}/void', [Tenant\BillingController::class, 'voidInvoice']);
+                Route::post('invoices/{invoice}/transfer', [Tenant\BillingController::class, 'transferInvoice']);
 
                 Route::get('payments', [Tenant\BillingController::class, 'payments']);
                 Route::post('payments', [Tenant\BillingController::class, 'storePayment']);
@@ -151,6 +165,14 @@ Route::prefix('v1')->group(function () {
                 Route::get('reception/catalog', [Tenant\ReceptionController::class, 'catalog']);
                 Route::get('reception/notices', [Tenant\ReceptionController::class, 'notices']);
                 Route::post('reception/checkout', [Tenant\ReceptionController::class, 'checkout']);
+                Route::get('reception/board', [Tenant\ReceptionController::class, 'board']);
+
+                // Doctor work orders (services on teeth + materials) sent to the desk.
+                Route::get('visit-orders/catalog', [Tenant\VisitOrderController::class, 'catalog']);
+                Route::get('visit-orders', [Tenant\VisitOrderController::class, 'index']);
+                Route::post('visit-orders', [Tenant\VisitOrderController::class, 'store']);
+                Route::get('visit-orders/{order}', [Tenant\VisitOrderController::class, 'show']);
+                Route::post('visit-orders/{order}/cancel', [Tenant\VisitOrderController::class, 'cancel']);
             });
 
             Route::middleware('module:finance')->group(function () {

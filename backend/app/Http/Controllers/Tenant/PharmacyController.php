@@ -69,7 +69,12 @@ class PharmacyController extends Controller
             $this->access->authorizeView($user, $patient, 'prescriptions.write');
         }
 
-        return response()->json(['data' => Prescription::with(['doctor:id,name', 'items'])->where('patient_id', $patient->id)->orderByDesc('prescribed_at')->get()]);
+        $query = Prescription::with(['doctor:id,name', 'items'])->where('patient_id', $patient->id);
+        if (! $user->hasPermission('pharmacy.manage')) {
+            $this->access->scopeRecords($query, $user, $patient, 'doctor_id');
+        }
+
+        return response()->json(['data' => $query->orderByDesc('prescribed_at')->get()]);
     }
 
     public function show(Request $request, Prescription $prescription): JsonResponse

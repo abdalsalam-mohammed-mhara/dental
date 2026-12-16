@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\User;
 use App\Services\AppointmentService;
+use App\Services\Notifier;
 use App\Support\Tenancy\BranchContext;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
@@ -21,13 +22,13 @@ class AppointmentController extends Controller
 {
     use ListsResources;
 
-    public function __construct(protected AppointmentService $service, protected TenantContext $tenant) {}
+    public function __construct(protected AppointmentService $service, protected TenantContext $tenant, protected Notifier $notifier) {}
 
     public function index(Request $request): JsonResponse
     {
         $this->authorize('appointments.view');
 
-        $query = Appointment::with(['patient:id,file_number,first_name,last_name,phone', 'doctor:id,name', 'service:id,name', 'branch:id,name']);
+        $query = Appointment::with(['patient:id,file_number,first_name,last_name,phone', 'doctor:id,name', 'service:id,name', 'branch:id,name', 'visitOrder:id,appointment_id,status']);
         if (! $request->user()->hasPermission('appointments.manage')) {
             $query->where('doctor_id', $request->user()->id);
         }
@@ -48,6 +49,7 @@ class AppointmentController extends Controller
     {
         $this->authorize('appointments.manage');
         $appointment = $this->service->book($this->validated($request), $request->user());
+        $this->tellDoctor($appointment, 'appointment.booked', 'حجز جديد', $request->user());
 
         return response()->json(['data' => $appointment->load(['patient:id,first_name,last_name', 'doctor:id,name'])], 201);
     }
@@ -56,7 +58,10 @@ class AppointmentController extends Controller
     {
         $this->authorize('appointments.manage');
 
-        return response()->json(['data' => $this->service->reschedule($appointment, $this->validated($request, true))]);
+        $appointment = $this->service->reschedule($appointment, $this->validated($request, true));
+        $this->tellDoctor($appointment, 'appointment.rescheduled', 'تعديل موعد', $request->user());
+
+        return response()->json(['data' => $appointment]);
     }
 
     public function changeStatus(Request $request, Appointment $appointment): JsonResponse
@@ -74,7 +79,44 @@ class AppointmentController extends Controller
             $this->authorize('appointments.manage');
         }
 
-        return response()->json(['data' => $this->service->changeStatus($appointment, $data['status'], $data['reason'] ?? null)]);
+        $appointment = $this->service->changeStatus($appointment, $data['status'], $data['reason'] ?? null);
+        if ($data['status'] === 'cancelled') {
+            $this->tellDoctor($appointment, 'appointment.cancelled', 'إلغاء موعد', $request->user());
+        }
+
+        return response()->json(['data' => $appointment]);
+    }
+
+    /** The doctor (or the desk) starts the session: the timer runs, the desk sees it in progress. */
+    public function start(Request $request, Appointment $appointment): JsonResponse
+    {
+        $this->authorize('appointments.view');
+        $this->ensureVisible($request, $appointment);
+
+        return response()->json(['data' => $this->service->start($appointment)->load(['patient:id,file_number,first_name,last_name', 'service:id,name'])]);
+    }
+
+    /** End of the session: the timer stops; the doctor then records the visit (work order). */
+    public function finish(Request $request, Appointment $appointment): JsonResponse
+    {
+        $this->authorize('appointments.view');
+        $this->ensureVisible($request, $appointment);
+        $appointment = $this->service->finish($appointment);
+        $patient = $appointment->patient;
+        $this->notifier->toDesk($appointment->branch_id, 'session.finished', 'انتهت جلسة '.$appointment->doctor?->name,
+            'المريض '.trim(($patient?->first_name ?? '').' '.($patient?->last_name ?? '')), '/app/reception', ['appointment_id' => $appointment->id], $request->user());
+
+        return response()->json(['data' => $appointment->load(['patient:id,file_number,first_name,last_name', 'service:id,name'])]);
+    }
+
+    protected function tellDoctor(Appointment $appointment, string $type, string $title, User $actor): void
+    {
+        $appointment->loadMissing(['patient:id,first_name,last_name', 'doctor']);
+        $tz = $this->tenant->organization()?->timezone ?: config('app.timezone');
+        $when = $appointment->starts_at->setTimezone($tz)->format('Y-m-d H:i');
+        $this->notifier->toUser($appointment->doctor, $type, $title,
+            trim(($appointment->patient?->first_name ?? '').' '.($appointment->patient?->last_name ?? ''))." — {$when}",
+            '/app/my-day', ['appointment_id' => $appointment->id], $appointment->branch_id, $actor);
     }
 
     public function availability(Request $request): JsonResponse

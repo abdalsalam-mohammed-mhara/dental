@@ -100,6 +100,14 @@ class AppointmentService
             // Re-activating a confirmed appointment back to scheduled keeps its slot; no re-check needed.
             $old = $appointment->status;
             $appointment->status = $status;
+            // The session timer: started when the doctor takes the patient in, stopped at the end.
+            if ($status === 'in_progress' && ! $appointment->started_at) {
+                $appointment->started_at = now();
+            }
+            if ($status === 'completed') {
+                $appointment->started_at ??= $appointment->finished_at ?? now();
+                $appointment->finished_at = now();
+            }
             if ($status === 'cancelled') {
                 $appointment->cancellation_reason = $reason;
             }
@@ -114,6 +122,31 @@ class AppointmentService
      * Busy intervals and free slots of a doctor on a date, in the organization's timezone.
      * Working hours come from organization settings (default 09:00–21:00).
      */
+    /** Doctor starts the session: the patient is marked arrived if needed, then in progress. */
+    public function start(Appointment $appointment): Appointment
+    {
+        return DB::transaction(function () use ($appointment) {
+            $appointment = Appointment::lockForUpdate()->findOrFail($appointment->id);
+            if (in_array($appointment->status, ['scheduled', 'confirmed'], true)) {
+                $appointment = $this->changeStatus($appointment, 'arrived');
+            }
+            if ($appointment->status !== 'arrived') {
+                throw ValidationException::withMessages(['status' => 'لا تبدأ الجلسة إلا لموعد قائم لم يبدأ بعد.']);
+            }
+
+            return $this->changeStatus($appointment, 'in_progress');
+        });
+    }
+
+    public function finish(Appointment $appointment): Appointment
+    {
+        if ($appointment->status !== 'in_progress') {
+            throw ValidationException::withMessages(['status' => 'الجلسة ليست قيد التنفيذ.']);
+        }
+
+        return $this->changeStatus($appointment, 'completed');
+    }
+
     public function availability(int $doctorId, string $date, int $slotMinutes = 30): array
     {
         $org = $this->tenant->organization();

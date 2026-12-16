@@ -11,10 +11,12 @@ use App\Models\Payment;
 use App\Models\Prescription;
 use App\Services\AppointmentService;
 use App\Services\BillingService;
+use App\Services\RecordSharingService;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -173,6 +175,23 @@ class PortalController extends Controller
     }
 
     // ---------------- Account ----------------
+
+    /** Who sees my whole medical file: every doctor who treated me, each only his own part, or the ones I choose. */
+    public function recordSharing(Request $request, RecordSharingService $sharing): JsonResponse
+    {
+        return response()->json(['data' => $sharing->show($this->patient($request))]);
+    }
+
+    public function updateRecordSharing(Request $request, RecordSharingService $sharing): JsonResponse
+    {
+        $data = $request->validate([
+            'mode' => ['required', Rule::in(RecordSharingService::MODES)],
+            'doctor_ids' => ['nullable', 'array', 'max:50'],
+            'doctor_ids.*' => ['integer'],
+        ]);
+
+        return response()->json(['data' => $sharing->update($this->patient($request), $data['mode'], $data['doctor_ids'] ?? [], $request->user())]);
+    }
 
     public function changePassword(Request $request): JsonResponse
     {

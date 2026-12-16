@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { CalendarClock, CalendarPlus, Check, ChevronLeft, ChevronRight, CircleSlash, DoorOpen, FilePlus2, Play, UserX, XCircle } from 'lucide-react';
+import { CalendarClock, CalendarPlus, Check, ChevronLeft, ChevronRight, CircleSlash, ClipboardPen, DoorOpen, FilePlus2, Play, Square, UserX, XCircle } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useResource } from '../../lib/hooks';
 import { useI18n } from '../../lib/i18n';
 import { useAuth, useDeskBilling } from '../../lib/auth';
 import { patientName, shiftDay, useOrg } from '../../lib/org';
 import { Button, Card, EmptyState, ErrorState, Field, Input, LoadingBlock, Modal, PageHeader, Select, cx, useToast } from '../../components/ui';
-import { AppointmentStatusBadge } from '../../components/tenant';
+import { AppointmentStatusBadge, VisitOrderStatusBadge } from '../../components/tenant';
+import { SessionTimer, sheetLink, useSessionActions } from '../../components/session';
 import AppointmentFormModal from './AppointmentForm';
 
 // Mirrors Appointment::TRANSITIONS on the server (which re-checks every change).
@@ -20,8 +21,8 @@ const NEXT = {
 const ACTION = {
   confirmed: { icon: Check, label: 'act_confirm' },
   arrived: { icon: DoorOpen, label: 'act_arrived' },
-  in_progress: { icon: Play, label: 'act_start' },
-  completed: { icon: Check, label: 'act_complete' },
+  in_progress: { icon: Play, label: 'wf_start_session' },
+  completed: { icon: Square, label: 'wf_finish_session' },
   no_show: { icon: UserX, label: 'act_no_show', danger: true },
   cancelled: { icon: XCircle, label: 'act_cancel', danger: true },
 };
@@ -30,7 +31,7 @@ const STATUSES = ['scheduled', 'confirmed', 'arrived', 'in_progress', 'completed
 
 export default function Appointments() {
   const { t, dir } = useI18n();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const desk = useDeskBilling();
   const toast = useToast();
   const navigate = useNavigate();
@@ -55,7 +56,11 @@ export default function Appointments() {
   const rows = list.data?.data || [];
   const counts = rows.reduce((m, a) => ({ ...m, [a.status]: (m[a.status] || 0) + 1 }), {});
 
+  const session = useSessionActions(() => list.reload());
   const change = async (a, next, reason) => {
+    // Starting / finishing a session runs the timer (and notifies the desk on finish).
+    if (next === 'in_progress') return session.start(a);
+    if (next === 'completed' && a.status === 'in_progress') return session.finish(a);
     try {
       await api.post(`/appointments/${a.id}/status`, { status: next, reason });
       toast.success(t('saved'));
@@ -123,7 +128,9 @@ export default function Appointments() {
         <ul className={cx('space-y-2', list.loading && 'opacity-60')}>
           {rows.map((a) => {
             const released = ['cancelled', 'no_show'].includes(a.status);
-            const actions = (NEXT[a.status] || []).filter((s) => manage || DOCTOR_STEPS.includes(s));
+            let actions = (NEXT[a.status] || []).filter((s) => manage || DOCTOR_STEPS.includes(s));
+            // The doctor starts the session straight from a booking (the server marks the arrival too).
+            if (a.doctor_id === user?.id && ['scheduled', 'confirmed'].includes(a.status)) actions = ['in_progress', ...actions];
             return (
               <li key={a.id} className={cx('rounded-xl border bg-white p-3 shadow-sm sm:p-4', released ? 'border-slate-200 opacity-70' : 'border-slate-200')}>
                 <div className="flex flex-col gap-3 md:flex-row md:items-center">
@@ -136,6 +143,8 @@ export default function Appointments() {
                       <Link to={`/app/patients/${a.patient?.id}`} className="truncate font-semibold text-slate-900 hover:text-brand-700">{patientName(a.patient)}</Link>
                       <span className="num text-xs text-slate-400">{a.patient?.file_number}</span>
                       <AppointmentStatusBadge status={a.status} />
+                      <SessionTimer appointment={a} />
+                      {a.visit_order && <VisitOrderStatusBadge status={a.visit_order.status} />}
                     </div>
                     <p className="mt-0.5 truncate text-sm text-slate-500">
                       {[a.doctor?.name, a.service?.name, a.patient?.phone && <span key="ph" className="num">{a.patient.phone}</span>].filter(Boolean).reduce((acc, x, i) => (i ? [...acc, ' · ', x] : [x]), [])}
@@ -144,13 +153,17 @@ export default function Appointments() {
                   </div>
                   <div className="flex flex-wrap gap-1.5 md:justify-end">
                     {actions.map((s) => {
-                      const A = ACTION[s];
+                      // Without a running session, "completed" just closes the visit (no timer).
+                      const A = s === 'completed' && a.status !== 'in_progress' ? { icon: Check, label: 'act_complete' } : ACTION[s];
                       return (
                         <Button key={s} size="sm" variant={A.danger ? 'danger-ghost' : s === actions[0] ? 'primary' : 'secondary'} icon={A.icon} onClick={() => (s === 'cancelled' ? setCancelling(a) : change(a, s))}>
                           {t(A.label)}
                         </Button>
                       );
                     })}
+                    {a.status === 'completed' && !a.visit_order && a.doctor_id === user?.id && can('medical_records.write') && (
+                      <Button size="sm" variant="secondary" icon={ClipboardPen} onClick={() => navigate(sheetLink(a))}>{t('wf_record_visit')}</Button>
+                    )}
                     {manage && ['scheduled', 'confirmed'].includes(a.status) && (
                       <Button size="sm" variant="ghost" icon={CalendarClock} onClick={() => setEditing(a)}>{t('appt_reschedule')}</Button>
                     )}

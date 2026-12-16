@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { Archive, ArrowRight, Banknote, CalendarPlus, FilePlus2, Pencil, Printer } from 'lucide-react';
+import { Archive, ArrowRight, Banknote, CalendarPlus, ClipboardPen, FilePlus2, Pencil, Printer } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useResource } from '../../lib/hooks';
 import { useI18n } from '../../lib/i18n';
@@ -18,6 +18,7 @@ import { PatientPrescriptionsTab } from './Pharmacy';
 import { PatientTherapyTab } from './Therapy';
 import { PatientAdmissionsTab } from './Inpatient';
 import PatientPortalCard from './PatientPortal';
+import RecordSharingCard from '../../components/RecordSharing';
 
 export default function PatientDetail() {
   const { id } = useParams();
@@ -67,6 +68,7 @@ export default function PatientDetail() {
         subtitle={<span className="num">{p.file_number}{p.phone ? ` · ${p.phone}` : ''}</span>}
         actions={
           <>
+            {can('medical_records.write') && <Button size="sm" variant="secondary" icon={ClipboardPen} onClick={() => navigate(`/app/visit-orders/new?patient=${p.id}`)}>{t('wf_new_order')}</Button>}
             {can('appointments.manage') && <Button size="sm" icon={CalendarPlus} onClick={() => setModal('book')}>{t('appt_book')}</Button>}
             {can('invoices.create') && <Button size="sm" variant="secondary" icon={FilePlus2} onClick={() => navigate(`/app/${desk ? 'reception' : 'invoices/new'}?patient=${p.id}`)}>{t('invoice_new')}</Button>}
             {can('payments.create') && <Button size="sm" variant="secondary" icon={Banknote} onClick={() => setModal('pay')}>{t('payment_new')}</Button>}
@@ -95,6 +97,7 @@ export default function PatientDetail() {
       />
 
       {tab === 'info' && (
+        <>
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
           <Card className="lg:col-span-2" title={t('tab_info')}>
             <DefinitionList
@@ -121,6 +124,8 @@ export default function PatientDetail() {
             <PatientPortalCard patient={p} />
           </div>
         </div>
+        <div className="mt-5"><RecordSharingCard path={`/patients/${p.id}/record-sharing`} canEdit={can('patients.update')} /></div>
+        </>
       )}
       {tab === 'chart' && dental && <ChartTab patient={p} />}
       {tab === 'plans' && dental && <PlansTab patient={p} />}

@@ -306,3 +306,46 @@ outstanding) of every matching claim. `POST /insurance-claims/{id}/settle` marks
 amount or `approved_amount` — then records the insurer's receipt); `POST /insurance-claims/{id}/unsettle` (reason) voids
 the insurer's receipts, so the insurer owes it again. The claims page prints a statement of the filtered claims; a claim
 prints on its own.
+
+## Doctor ↔ reception workflow
+
+**Teeth (Palmer notation).** Work orders use the clinic's notation: quadrant `UR` / `UL` / `LR` / `LL` (the patient's
+upper-right, upper-left, lower-right, lower-left) + position from the midline: `1`–`8` for permanent teeth (`UR6` = upper
+right first molar), `A`–`E` for primary (milk) teeth (`LLD` = lower left first milk molar). The server accepts only these
+codes (`App\Support\Dental\Teeth::palmer()`). The dental chart keeps storing FDI numbers (11–48, 51–85) and only shows them
+as Palmer.
+
+**Sessions.** `POST /appointments/{id}/start` (the doctor, or `appointments.manage`) marks a booked patient arrived then
+in progress and sets `started_at`; `POST /appointments/{id}/finish` sets `completed` and `finished_at` and notifies the desk.
+`GET /reception/board` lists today's waiting / in-session / finished patients of the branch (live timers on the desk).
+
+**Work orders** (`visit_orders`, `visit_order_items`). After a session the doctor sends what he did: services from the
+price list on one or more teeth, materials given (with their prices), "what I did", "what I gave" and a note.
+`GET /visit-orders/catalog`, `GET|POST /visit-orders`, `GET /visit-orders/{id}`, `POST /visit-orders/{id}/cancel` (reason,
+only while `sent`). A doctor writes for himself (from his appointment, or for a patient he treats) and sees his own
+orders; the desk (`invoices.create`) sees the branch's. One order per session. Sending notifies the desk; the order shows
+in the desk's doctor notices (`type: order`) and imports into the checkout in one click — one invoice line per tooth,
+materials by quantity, doctor / patient / date filled in. `POST /reception/checkout` with `visit_order_id` marks it
+`billed` with the invoice in the same transaction (an order is billed once). Prices on the order are informative: the
+desk bills at the current price list.
+
+**Notifications** (`staff_notifications`, the header bell, polled every 30 s): the doctor is told about bookings,
+reschedules and cancellations; the desk (staff with `invoices.create` in the branch) about sent orders and finished
+sessions; a doctor about invoices moved to him. Nobody is notified of his own action. `GET /notifications`,
+`POST /notifications/{id}/read`, `POST /notifications/read-all` — each user sees only his own.
+
+**Moving an invoice to another doctor.** `POST /invoices/{id}/transfer` (`doctor_id`, optional `commission_rate`, `reason`;
+`invoices.create`) on an unpaid / partly paid invoice the patient still owes on. The invoice's doctor changes (it counts in
+the new doctor's commission), the move is kept in `invoice_doctor_transfers` (shown on the invoice) and the new doctor is
+notified. Refused once a commission payout was made on the invoice.
+
+**«مرضاي».** `GET /my-patients`: every patient the doctor treats (appointments, invoices — moved ones too —, orders,
+plans, chart entries, prescriptions, lab orders) with visits, last and next visit.
+
+**Who sees the whole medical file** (`patients.record_sharing`, `patient_record_shares`). The patient's choice: `all`
+(default — every treating doctor sees everything, as before), `separate` (each doctor sees only what he recorded: chart,
+plans, prescriptions, lab orders), `selected` (the chosen treating doctors see everything, the others their own part).
+`medical_records.view_all` always sees everything. Set by the desk on the patient's behalf
+(`GET|PUT /patients/{id}/record-sharing`, `patients.update`) or by the patient in his app (`GET|PUT /portal/record-sharing`).
+
+Tests: `tests/Feature/DoctorWorkflowTest.php`.

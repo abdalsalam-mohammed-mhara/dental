@@ -6,6 +6,7 @@ import reportStrings from './i18n.reports';
 import finance from './i18n.finance';
 import orgStrings from './i18n.org';
 import portal from './i18n.portal';
+import workflow from './i18n.workflow';
 
 const dict = {
   ar: {
@@ -551,6 +552,8 @@ Object.assign(dict.ar, orgStrings.ar);
 Object.assign(dict.en, orgStrings.en);
 Object.assign(dict.ar, portal.ar);
 Object.assign(dict.en, portal.en);
+Object.assign(dict.ar, workflow.ar);
+Object.assign(dict.en, workflow.en);
 
 const I18nContext = createContext(null);
 const BIDI = /[\u200e\u200f\u061c]/g;

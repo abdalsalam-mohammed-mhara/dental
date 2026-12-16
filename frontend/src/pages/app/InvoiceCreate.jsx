@@ -8,6 +8,7 @@ import { useAuth } from '../../lib/auth';
 import { useOrg } from '../../lib/org';
 import { Badge, Button, Card, Checkbox, Field, Input, PageHeader, Select, Textarea, cx, useToast } from '../../components/ui';
 import { PatientPicker } from '../../components/tenant';
+import { fdiToPalmer } from '../../lib/teeth';
 
 const newLine = () => ({ key: Math.random(), service_id: '', description: '', quantity: '1', unit_price: '', discount: '', tooth_number: '' });
 const cents = (v) => Math.round((Number(v) || 0) * 100);
@@ -219,7 +220,7 @@ export default function InvoiceCreate() {
                 {available.map((x) => (
                   <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                     <div className="min-w-0">
-                      <p className="font-medium text-slate-900">{x.description}{x.tooth && <span className="num text-slate-500"> · {x.tooth}{x.surfaces ? ` ${x.surfaces}` : ''}</span>}</p>
+                      <p className="font-medium text-slate-900">{x.description}{x.tooth && <span className="num text-slate-500"> · {fdiToPalmer(x.tooth)}{x.surfaces ? ` ${x.surfaces}` : ''}</span>}</p>
                       <p className="text-xs text-slate-500">{x.plan_title} · {x.completed_by || '—'}</p>
                     </div>
                     <div className="flex items-center gap-3">
@@ -255,7 +256,7 @@ export default function InvoiceCreate() {
                             <Badge tone="brand"><ClipboardList className="h-3 w-3" />{t('from_plan')}</Badge>
                           </p>
                           <p className="mt-0.5 text-xs text-slate-500">
-                            {x.tooth && <><span>{t('tooth')}: </span><span className="num">{x.tooth}{x.surfaces ? ` ${x.surfaces}` : ''}</span> · </>}
+                            {x.tooth && <><span>{t('tooth')}: </span><span className="num">{fdiToPalmer(x.tooth)}{x.surfaces ? ` ${x.surfaces}` : ''}</span> · </>}
                             <span>{t('unit_price')}: </span><span className="num">{money(x.price)}</span>
                             {Number(x.discount) > 0 && <> · <span>{t('discount')}: </span><span className="num">{money(x.discount)}</span></>}
                           </p>

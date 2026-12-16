@@ -1,8 +1,9 @@
-import { Activity, Armchair, Banknote, BarChart3, BedDouble, Boxes, Building, CalendarDays, FileText, FlaskConical, Gauge, KeyRound, Landmark, LifeBuoy, Lock, Percent, Pill, ReceiptText, Settings, ShieldCheck, Sparkles, Stethoscope, Truck, Users, UsersRound } from 'lucide-react';
+import { Activity, Armchair, Banknote, CalendarCheck2, HeartHandshake, BarChart3, BedDouble, Boxes, Building, CalendarDays, FileText, FlaskConical, Gauge, KeyRound, Landmark, LifeBuoy, Lock, Percent, Pill, ReceiptText, Settings, ShieldCheck, Sparkles, Stethoscope, Truck, Users, UsersRound } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../lib/i18n';
 import { roleName, useOrg } from '../lib/org';
 import AppShell from './AppShell';
+import NotificationBell from './Notifications';
 import { Button } from './ui';
 
 // Each item needs a permission; the server only grants permissions of enabled modules,
@@ -11,7 +12,9 @@ const NAV = [
   { group: 'nav_group_main', items: [
     { to: '/app', end: true, icon: Gauge, label: 'tnav_home' },
     { to: '/app/reception', icon: Armchair, label: 'tnav_reception', perm: 'invoices.create', module: 'dental_chart' },
+    { to: '/app/my-day', icon: CalendarCheck2, label: 'wf_nav_my_day', perm: 'medical_records.write', module: 'appointments' },
     { to: '/app/appointments', icon: CalendarDays, label: 'tnav_appointments', perm: 'appointments.view' },
+    { to: '/app/my-patients', icon: HeartHandshake, label: 'wf_nav_my_patients', perm: 'medical_records.view_own' },
     { to: '/app/patients', icon: UsersRound, label: 'tnav_patients', perm: 'patients.view' },
     { to: '/app/pharmacy', icon: Pill, label: 'tnav_pharmacy', perm: ['pharmacy.manage', 'prescriptions.write'] },
     { to: '/app/inpatient', icon: BedDouble, label: 'tnav_inpatient', perm: 'inpatient.view' },
@@ -79,5 +82,5 @@ export default function TenantLayout() {
     </div>
   );
 
-  return <AppShell nav={nav} title={org?.name || t('app_short')} subtitle={t(`otype_${org?.type}`)} roleLabel={roleName(t)} banner={banner} />;
+  return <AppShell nav={nav} title={org?.name || t('app_short')} subtitle={t(`otype_${org?.type}`)} roleLabel={roleName(t)} banner={banner} headerExtra={<NotificationBell />} />;
 }

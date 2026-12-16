@@ -4,14 +4,21 @@ namespace App\Http\Controllers\Tenant;
 
 use App\Http\Concerns\ListsResources;
 use App\Http\Controllers\Controller;
+use App\Models\CommissionPayout;
 use App\Models\Invoice;
+use App\Models\InvoiceDoctorTransfer;
 use App\Models\Patient;
 use App\Models\Payment;
+use App\Models\User;
+use App\Services\AuditLogger;
 use App\Services\BillingService;
+use App\Services\Notifier;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class BillingController extends Controller
 {
@@ -37,7 +44,62 @@ class BillingController extends Controller
         return response()->json(['data' => $invoice->load([
             'items', 'patient:id,file_number,first_name,last_name,phone', 'doctor:id,name',
             'allocations.payment:id,number,paid_at,method,status', 'activeClaim.company:id,name',
+            'doctorTransfers.from:id,name', 'doctorTransfers.to:id,name', 'doctorTransfers.creator:id,name',
         ])]);
+    }
+
+    /**
+     * Move an invoice that the patient has not finished paying to another doctor: the patient
+     * becomes that doctor's patient (he sees the file, the invoice counts in his commission).
+     * Refused once the current doctor was paid a commission on it. Kept in invoice_doctor_transfers.
+     */
+    public function transferInvoice(Request $request, Invoice $invoice, AuditLogger $audit, Notifier $notifier): JsonResponse
+    {
+        $this->authorize('invoices.create');
+        $orgId = $this->tenant->id();
+        $data = $request->validate([
+            'doctor_id' => ['required', 'integer', Rule::exists('users', 'id')->where('organization_id', $orgId)->where('user_type', 'staff')->where('is_active', true)],
+            'commission_rate' => ['nullable', 'integer', 'between:35,70', 'multiple_of:5'],
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+        $doctor = User::with('roles')->findOrFail($data['doctor_id']);
+        if (! $doctor->roles->contains('code', 'doctor')) {
+            throw ValidationException::withMessages(['doctor_id' => 'اختر طبيباً.']);
+        }
+
+        $invoice = DB::transaction(function () use ($invoice, $doctor, $data, $request, $audit) {
+            $invoice = Invoice::lockForUpdate()->findOrFail($invoice->id);
+            if (! in_array($invoice->status, [Invoice::STATUS_UNPAID, Invoice::STATUS_PARTIAL], true) || BillingService::cents($invoice->patient_balance) <= 0) {
+                throw ValidationException::withMessages(['doctor_id' => 'يُحوَّل فقط ما بقي على المريض من فاتورة غير مسددة.']);
+            }
+            if ($invoice->doctor_id === $doctor->id) {
+                throw ValidationException::withMessages(['doctor_id' => 'الفاتورة لهذا الطبيب أصلاً.']);
+            }
+            $paidOut = CommissionPayout::where('invoice_id', $invoice->id)
+                ->whereHas('expense', fn ($q) => $q->where('status', 'valid'))->exists();
+            if ($paidOut) {
+                throw ValidationException::withMessages(['doctor_id' => 'سُدّدت نسبة الطبيب على هذه الفاتورة؛ ألغِ التسديد أولاً.']);
+            }
+            $from = $invoice->doctor_id;
+            InvoiceDoctorTransfer::create([
+                'invoice_id' => $invoice->id, 'from_doctor_id' => $from, 'to_doctor_id' => $doctor->id,
+                'reason' => $data['reason'] ?? null, 'created_by' => $request->user()->id,
+            ]);
+            $invoice->forceFill(array_filter([
+                'doctor_id' => $doctor->id,
+                'commission_rate' => $data['commission_rate'] ?? null,
+            ], fn ($v) => $v !== null))->save();
+            $audit->log('invoice.transferred', $invoice, $invoice->number, ['doctor_id' => $from], ['doctor_id' => $doctor->id, 'reason' => $data['reason'] ?? null]);
+
+            return $invoice;
+        });
+
+        $patient = $invoice->patient;
+        $notifier->toUser($doctor, 'invoice.transferred', 'حُوّل إليك مريض',
+            'المريض '.trim(($patient?->first_name ?? '').' '.($patient?->last_name ?? ''))." — فاتورة {$invoice->number} بباقي ".$invoice->patient_balance,
+            '/app/my-patients', ['invoice_id' => $invoice->id, 'patient_id' => $invoice->patient_id], $invoice->branch_id, $request->user());
+
+        return $this->showInvoice($invoice->fresh());
     }
 
     public function storeInvoice(Request $request): JsonResponse

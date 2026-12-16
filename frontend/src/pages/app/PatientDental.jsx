@@ -9,6 +9,7 @@ import { Button, Card, EmptyState, ErrorState, Field, Input, LoadingBlock, Modal
 import { ChartLegend, CONDITIONS, ConditionSwatch, FindingStatusBadge, Odontogram, PlanStatusBadge, SURFACE_CONDITIONS, SurfacePicker } from '../../components/dental';
 import { VoidModal } from './InvoiceDetail';
 import PlanItemFormModal from './PlanItemForm';
+import { fdiToPalmer } from '../../lib/teeth';
 
 const OPEN_PLAN = ['draft', 'accepted', 'in_progress'];
 
@@ -147,7 +148,7 @@ function ToothPanel({ patientId, tooth, entries, canWrite, onChanged, onResolve,
 
   return (
     <div className="space-y-5">
-      <Card title={<span>{t('tooth_n', { n: '' })}<span className="num">{tooth}</span></span>}>
+      <Card title={<span>{t('tooth_n', { n: '' })}<span className="num">{fdiToPalmer(tooth)}</span></span>}>
         <p className="mb-1 text-xs font-semibold text-slate-500">{t('findings_active')}</p>
         {active.length ? <ul className="divide-y divide-slate-100">{active.map(row)}</ul> : <p className="py-2 text-sm text-slate-500">{t('no_findings')}</p>}
         {history.length > 0 && (

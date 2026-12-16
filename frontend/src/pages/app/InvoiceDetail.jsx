@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { ArrowRight, Ban, Banknote, Printer } from 'lucide-react';
+import { ArrowRight, Ban, Banknote, Printer, Repeat2 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { useResource } from '../../lib/hooks';
 import { useI18n } from '../../lib/i18n';
 import { useAuth } from '../../lib/auth';
 import { patientName, useOrg } from '../../lib/org';
-import { Button, Card, ErrorState, Field, Input, LoadingBlock, Modal, PageHeader, useToast } from '../../components/ui';
+import { Button, Card, ErrorState, Field, Input, LoadingBlock, Modal, PageHeader, Select, useToast } from '../../components/ui';
+import { fdiToPalmer } from '../../lib/teeth';
 import { InvoiceStatusBadge, OrgFooter, OrgLetterhead, PaymentStatusBadge } from '../../components/tenant';
 import PaymentFormModal from './PaymentForm';
 
@@ -40,6 +41,9 @@ export default function InvoiceDetail() {
         actions={
           <div className="flex flex-wrap gap-2 print:hidden">
             {!isVoid && Number(i.patient_balance) > 0 && can('payments.create') && <Button icon={Banknote} onClick={() => setModal('pay')}>{t('payment_new')}</Button>}
+            {!isVoid && ['unpaid', 'partial'].includes(i.status) && Number(i.patient_balance) > 0 && can('invoices.create') && (
+              <Button variant="secondary" icon={Repeat2} onClick={() => setModal('transfer')}>{t('wf_tr_button')}</Button>
+            )}
             <Button variant="secondary" icon={Printer} onClick={() => window.print()}>{t('print')}</Button>
             {!isVoid && can('invoices.void') && <Button variant="danger-ghost" icon={Ban} onClick={() => setModal('void')}>{t('invoice_void')}</Button>}
           </div>
@@ -79,7 +83,7 @@ export default function InvoiceDetail() {
             <tbody className="divide-y divide-slate-100">
               {i.items.map((it) => (
                 <tr key={it.id}>
-                  <td className="px-4 py-2.5 sm:ps-5">{it.description}{it.tooth_number && <span className="num ms-2 text-xs text-slate-500">({t('tooth')} {it.tooth_number})</span>}</td>
+                  <td className="px-4 py-2.5 sm:ps-5">{it.description}{it.tooth_number && <span className="num ms-2 text-xs text-slate-500">({t('tooth')} {fdiToPalmer(it.tooth_number)})</span>}</td>
                   <td className="num px-3 py-2.5 text-end">{Number(it.quantity)}</td>
                   <td className="num px-3 py-2.5 text-end">{money(it.unit_price)}</td>
                   <td className="num px-3 py-2.5 text-end">{Number(it.discount) ? money(it.discount) : '—'}</td>
@@ -127,6 +131,19 @@ export default function InvoiceDetail() {
         </Card>
       )}
 
+      {i.doctor_transfers?.length > 0 && (
+        <Card title={t('wf_tr_history')} className="mt-4 print:hidden">
+          <ul className="divide-y divide-slate-100 text-sm">
+            {i.doctor_transfers.map((x) => (
+              <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span>{t('wf_tr_line', { from: x.from?.name || '—', to: x.to?.name })}{x.reason ? ` — ${x.reason}` : ''}</span>
+                <span className="num text-xs text-slate-400">{dateTime(x.created_at)} · {x.creator?.name}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+      <TransferModal open={modal === 'transfer'} invoice={i} onClose={() => setModal(null)} onDone={() => { setModal(null); inv.reload(); }} />
       <PaymentFormModal open={modal === 'pay'} patient={i.patient} invoiceId={i.id} onClose={() => setModal(null)} onSaved={() => { setModal(null); inv.reload(); }} />
       <VoidModal
         open={modal === 'void'}
@@ -176,6 +193,68 @@ export function VoidModal({ open, title, hint, onClose, onConfirm }) {
     >
       <p className="mb-3 text-sm leading-6 text-slate-600">{hint}</p>
       <Field label={t('void_reason')} required><Input autoFocus value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+    </Modal>
+  );
+}
+
+const CASE_RATES = [35, 40, 45, 50, 55, 60, 65, 70];
+
+/**
+ * Move what the patient still owes on this invoice to another doctor: the patient becomes that
+ * doctor's patient (he sees the file; the invoice counts in his share). Refused by the server
+ * once a commission was paid on the invoice.
+ */
+function TransferModal({ open, invoice, onClose, onDone }) {
+  const { t } = useI18n();
+  const { money } = useOrg();
+  const toast = useToast();
+  const doctors = useResource(open ? '/doctors' : null);
+  const [doctorId, setDoctorId] = useState('');
+  const [rate, setRate] = useState('');
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const list = (doctors.data?.data || []).filter((d) => d.id !== invoice.doctor_id);
+
+  const go = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await api.post(`/invoices/${invoice.id}/transfer`, { doctor_id: Number(doctorId), commission_rate: rate ? Number(rate) : null, reason: reason.trim() || null });
+      toast.success(t('wf_tr_done'));
+      setDoctorId('');
+      setRate('');
+      setReason('');
+      onDone();
+    } catch (e) {
+      if (e.status === 422) setError(e.field('doctor_id') || e.message);
+      else toast.apiError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal open={open} onClose={onClose} title={t('wf_tr_title')}
+      footer={<><Button variant="secondary" onClick={onClose}>{t('back')}</Button><Button icon={Repeat2} loading={busy} disabled={!doctorId} onClick={go}>{t('wf_tr_confirm')}</Button></>}>
+      <p className="mb-4 rounded-lg bg-sky-50 px-3 py-2 text-sm leading-6 text-sky-900 ring-1 ring-sky-200">
+        {t('wf_tr_hint', { amount: money(invoice.patient_balance), from: invoice.doctor?.name || '—' })}
+      </p>
+      <div className="grid gap-4">
+        <Field label={t('wf_tr_to')} required error={error}>
+          <Select value={doctorId} onChange={(e) => { setDoctorId(e.target.value); setError(''); }}>
+            <option value="">{t('rc_search_doctor')}</option>
+            {list.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </Select>
+        </Field>
+        <Field label={t('wf_tr_rate')} hint={t('wf_tr_rate_hint', { n: Number(invoice.commission_rate || 0) })}>
+          <Select value={rate} onChange={(e) => setRate(e.target.value)} className="num">
+            <option value="">{t('wf_tr_keep_rate')}</option>
+            {CASE_RATES.map((r) => <option key={r} value={r}>{r}%</option>)}
+          </Select>
+        </Field>
+        <Field label={t('wf_tr_reason')}><Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={255} /></Field>
+      </div>
     </Modal>
   );
 }

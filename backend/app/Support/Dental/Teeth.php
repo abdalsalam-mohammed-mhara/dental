@@ -37,6 +37,44 @@ final class Teeth
         return $teeth;
     }
 
+    /**
+     * Palmer / quadrant notation used at the desk and in the doctor's work order:
+     * UR, UL, LR, LL (upper/lower, right/left of the patient) + 1-8 for permanent teeth
+     * (1 = central incisor … 8 = wisdom tooth) or A-E for primary (milk) teeth
+     * (A = central incisor … E = second molar). Example: UR6 = upper right first molar.
+     *
+     * @return list<string>
+     */
+    public static function palmer(): array
+    {
+        $codes = [];
+        foreach (['UR', 'UL', 'LR', 'LL'] as $q) {
+            foreach (range(1, 8) as $n) {
+                $codes[] = $q.$n;
+            }
+        }
+        foreach (['UR', 'UL', 'LR', 'LL'] as $q) {
+            foreach (['A', 'B', 'C', 'D', 'E'] as $l) {
+                $codes[] = $q.$l;
+            }
+        }
+
+        return $codes;
+    }
+
+    /** FDI "16" → "UR6", "55" → "URE"; null when not a tooth. */
+    public static function toPalmer(?string $fdi): ?string
+    {
+        if (! self::isValid($fdi)) {
+            return null;
+        }
+        $q = (int) $fdi[0];
+        $n = (int) $fdi[1];
+        $quadrant = [1 => 'UR', 2 => 'UL', 3 => 'LL', 4 => 'LR'][$q > 4 ? $q - 4 : $q];
+
+        return $quadrant.($q > 4 ? 'ABCDE'[$n - 1] : $n);
+    }
+
     public static function isValid(?string $tooth): bool
     {
         return $tooth !== null && in_array($tooth, self::all(), true);

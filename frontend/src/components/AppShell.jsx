@@ -9,7 +9,7 @@ import { LoadingBlock, PageIconContext, cx } from './ui';
  * Shared layout for the platform panel and the organization app.
  * nav: [{ group, items: [{ to, end?, icon, label }] }] — already filtered by the caller.
  */
-export default function AppShell({ nav, title, subtitle, roleLabel, banner }) {
+export default function AppShell({ nav, title, subtitle, roleLabel, banner, headerExtra }) {
   const { user, logout, branch } = useAuth();
   const { t, toggle } = useI18n();
   const [open, setOpen] = useState(false);
@@ -94,6 +94,7 @@ export default function AppShell({ nav, title, subtitle, roleLabel, banner }) {
           <BranchSwitcher />
           <div className="flex-1" />
           <div className="flex items-center gap-1 sm:gap-2">
+            {headerExtra}
             <button onClick={toggle} className="flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm text-white/90 hover:bg-white/15 hover:text-white">
               <Languages className="h-4 w-4" />
               <span className="hidden sm:inline">{t('language')}</span>
