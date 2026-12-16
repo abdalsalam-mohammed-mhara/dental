@@ -285,6 +285,8 @@ class ReceptionController extends Controller
             $kindTotal = fn (string $kind) => $invoice->items->where('kind', $kind)->sum(fn ($i) => BillingService::cents($i->total));
             $servicesNet = $kindTotal('service');
             $productsNet = $kindTotal('product');
+            $servicesDue = $servicesNet + BillingService::cents($invoice->tax_services);
+            $productsDue = $productsNet + BillingService::cents($invoice->tax) - BillingService::cents($invoice->tax_services);
 
             // Insurance covers the treatments, not the materials sold.
             $claim = null;
@@ -302,11 +304,11 @@ class ReceptionController extends Controller
             }
             $claimed = $claim ? BillingService::cents($claim->claimed_amount) : 0;
 
-            if ($paidServices > max(0, $servicesNet - $claimed)) {
-                throw ValidationException::withMessages(['paid_services' => 'المدفوع للعلاجات أكبر من المستحق عليها ('.BillingService::money(max(0, $servicesNet - $claimed)).').']);
+            if ($paidServices > max(0, $servicesDue - $claimed)) {
+                throw ValidationException::withMessages(['paid_services' => 'المدفوع للعلاجات أكبر من المستحق عليها ('.BillingService::money(max(0, $servicesDue - $claimed)).').']);
             }
-            if ($paidProducts > $productsNet) {
-                throw ValidationException::withMessages(['paid_products' => 'المدفوع للمواد أكبر من قيمتها ('.BillingService::money($productsNet).').']);
+            if ($paidProducts > $productsDue) {
+                throw ValidationException::withMessages(['paid_products' => 'المدفوع للمواد أكبر من قيمتها ('.BillingService::money($productsDue).').']);
             }
             $invoice->refresh();
             $due = BillingService::cents($invoice->total) - BillingService::cents($invoice->paid_amount) - $claimed;

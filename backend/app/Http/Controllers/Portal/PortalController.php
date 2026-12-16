@@ -12,10 +12,12 @@ use App\Models\Prescription;
 use App\Services\AppointmentService;
 use App\Services\BillingService;
 use App\Services\Notifier;
+use App\Services\PdfService;
 use App\Services\RecordSharingService;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -114,7 +116,7 @@ class PortalController extends Controller
             ->with('doctor:id,name')->orderByDesc('issued_at')->limit(200)->get();
 
         return response()->json(['data' => $list->map(fn ($i) => [
-            ...$i->only(['id', 'number', 'subtotal', 'discount', 'tax', 'total', 'paid_amount', 'status']),
+            ...$i->only(['id', 'number', 'subtotal', 'discount', 'tax', 'tax_name', 'tax_rate', 'total', 'paid_amount', 'status']),
             'issued_at' => $i->issued_at?->toIso8601String(),
             'balance' => BillingService::money(BillingService::cents($i->total) - BillingService::cents($i->paid_amount)),
             'doctor' => $i->doctor?->name,
@@ -127,7 +129,7 @@ class PortalController extends Controller
             ->with(['doctor:id,name', 'items', 'allocations.payment:id,number,paid_at,method,status'])->findOrFail($id);
 
         return response()->json(['data' => [
-            ...$invoice->only(['id', 'number', 'subtotal', 'discount', 'tax', 'total', 'paid_amount', 'status']),
+            ...$invoice->only(['id', 'number', 'subtotal', 'discount', 'tax', 'tax_name', 'tax_rate', 'total', 'paid_amount', 'status']),
             'issued_at' => $invoice->issued_at?->toIso8601String(),
             'balance' => BillingService::money(BillingService::cents($invoice->total) - BillingService::cents($invoice->paid_amount)),
             'doctor' => $invoice->doctor?->name,
@@ -136,6 +138,11 @@ class PortalController extends Controller
                 'number' => $a->payment->number, 'paid_at' => $a->payment->paid_at?->toIso8601String(), 'method' => $a->payment->method, 'amount' => $a->amount,
             ])->values(),
         ]]);
+    }
+
+    public function invoicePdf(Request $request, int $id, PdfService $pdf): Response
+    {
+        return $pdf->invoice(Invoice::where('patient_id', $this->patient($request)->id)->where('status', '!=', Invoice::STATUS_VOID)->findOrFail($id));
     }
 
     public function payments(Request $request): JsonResponse

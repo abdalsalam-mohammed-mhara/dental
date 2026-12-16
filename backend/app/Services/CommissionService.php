@@ -49,7 +49,7 @@ class CommissionService
 
         $invoices = Invoice::with(['items:id,invoice_id,kind,service_id,description,total,commission_rate', 'patient:id,first_name,last_name,file_number'])
             ->whereIn('id', $allocations->pluck('invoice_id')->unique())
-            ->get(['id', 'number', 'doctor_id', 'patient_id', 'issued_at', 'subtotal', 'discount', 'tax', 'total'])
+            ->get(['id', 'number', 'doctor_id', 'patient_id', 'issued_at', 'subtotal', 'discount', 'tax', 'tax_services', 'total'])
             ->keyBy('id');
         $doctors = User::whereIn('id', $invoices->pluck('doctor_id')->unique())->get(['id', 'name', 'commission_rate'])->keyBy('id');
         $serviceRates = Service::withTrashed()->whereIn('id', $invoices->flatMap->items->pluck('service_id')->filter()->unique())->pluck('commission_rate', 'id');
@@ -117,6 +117,9 @@ class CommissionService
             if ($servicesTotal <= 0) {
                 return [0, 0];
             }
+            // The receipt also pays the tax on the treatments, which is not shared.
+            $gross = $servicesTotal + BillingService::cents($invoice->tax_services);
+            $amount = intdiv($amount * $servicesTotal + intdiv($gross, 2), $gross);
             $commission = 0;
             foreach ($services as $item) {
                 $lineBase = intdiv($amount * BillingService::cents($item->total) + intdiv($servicesTotal, 2), $servicesTotal);

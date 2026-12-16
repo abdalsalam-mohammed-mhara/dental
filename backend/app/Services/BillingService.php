@@ -12,6 +12,7 @@ use App\Models\PaymentAllocation;
 use App\Models\Service;
 use App\Models\TreatmentPlanItem;
 use App\Models\User;
+use App\Support\Tenancy\TenantContext;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -30,7 +31,7 @@ use Illuminate\Validation\ValidationException;
  */
 class BillingService
 {
-    public function __construct(protected DocumentNumbers $numbers, protected AuditLogger $audit) {}
+    public function __construct(protected DocumentNumbers $numbers, protected AuditLogger $audit, protected TenantContext $tenant) {}
 
     public function createInvoice(array $data, User $actor): Invoice
     {
@@ -43,11 +44,11 @@ class BillingService
             $lines = $this->spreadDiscount($lines, self::cents($data['products_discount'] ?? 0), InvoiceItem::KIND_PRODUCT);
             $subtotal = array_sum(array_column($lines, 'total_cents'));
             $discount = self::cents($data['discount'] ?? 0);
-            $tax = self::cents($data['tax'] ?? 0);
 
             if ($discount > $subtotal) {
                 throw ValidationException::withMessages(['discount' => 'الخصم أكبر من قيمة الفاتورة.']);
             }
+            $tax = $this->tax($lines, $subtotal, $discount, $data);
 
             $invoice = new Invoice([
                 'branch_id' => $data['branch_id'] ?? null,
@@ -63,8 +64,11 @@ class BillingService
                 'commission_rate' => $caseRate,
                 'subtotal' => self::money($subtotal),
                 'discount' => self::money($discount),
-                'tax' => self::money($tax),
-                'total' => self::money($subtotal - $discount + $tax),
+                'tax' => self::money($tax['services'] + $tax['products']),
+                'tax_services' => self::money($tax['services']),
+                'tax_rate' => $tax['rate'],
+                'tax_name' => $tax['name'],
+                'total' => self::money($subtotal - $discount + $tax['services'] + $tax['products']),
                 'paid_amount' => '0.00',
                 'status' => Invoice::STATUS_UNPAID,
                 'created_by' => $actor->id,
@@ -271,6 +275,37 @@ class BillingService
     }
 
     // ------------------------------------------------------------------
+
+    /**
+     * Tax in cents, treatments and products apart.
+     * The organization's configured tax always wins and is computed here, after the discount
+     * (an invoice-level discount lowers both kinds in proportion). Without one, a tax amount typed
+     * on the invoice is accepted as before.
+     *
+     * @return array{services: int, products: int, rate: ?string, name: ?string}
+     */
+    protected function tax(array $lines, int $subtotal, int $discount, array $data): array
+    {
+        $products = array_sum(array_column(array_filter($lines, fn ($l) => $l['kind'] === InvoiceItem::KIND_PRODUCT), 'total_cents'));
+        $setting = $this->tenant->organization()?->setting('tax');
+        if (! ($setting['enabled'] ?? false) || ! ($data['auto_tax'] ?? true)) { // auto_tax: internal callers only (legacy import)
+            $tax = self::cents($data['tax'] ?? 0);
+            $onProducts = $subtotal > 0 ? intdiv($tax * $products + intdiv($subtotal, 2), $subtotal) : 0;
+
+            return ['services' => $tax - $onProducts, 'products' => $onProducts, 'rate' => null, 'name' => null];
+        }
+
+        $productsDiscount = $subtotal > 0 ? intdiv($discount * $products + intdiv($subtotal, 2), $subtotal) : 0;
+        $of = fn (int $base) => intdiv($base * self::cents($setting['rate']) + 5000, 10000);
+        $scope = $setting['applies_to'];
+
+        return [
+            'services' => $scope === 'products' ? 0 : $of($subtotal - $products - ($discount - $productsDiscount)),
+            'products' => $scope === 'services' ? 0 : $of($products - $productsDiscount),
+            'rate' => self::money(self::cents($setting['rate'])),
+            'name' => $setting['name'],
+        ];
+    }
 
     protected function lockPatient(int $id): Patient
     {

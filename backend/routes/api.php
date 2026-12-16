@@ -101,6 +101,7 @@ Route::prefix('v1')->group(function () {
             Route::post('appointments', [Portal\BookingController::class, 'store'])->middleware('throttle:10,1');
             Route::get('invoices', [Portal\PortalController::class, 'invoices']);
             Route::get('invoices/{id}', [Portal\PortalController::class, 'invoice'])->whereNumber('id');
+            Route::get('invoices/{id}/pdf', [Portal\PortalController::class, 'invoicePdf'])->whereNumber('id');
             Route::get('payments', [Portal\PortalController::class, 'payments']);
             Route::get('lab-results', [Portal\PortalController::class, 'labResults']);
             Route::get('prescriptions', [Portal\PortalController::class, 'prescriptions']);
@@ -152,6 +153,7 @@ Route::prefix('v1')->group(function () {
                 Route::post('patients/{patient}/consents', [Tenant\ConsentController::class, 'store']);
                 Route::post('patients/{patient}/consents/preview', [Tenant\ConsentController::class, 'preview']);
                 Route::get('consents/{consent}', [Tenant\ConsentController::class, 'show']);
+                Route::get('consents/{consent}/pdf', [Tenant\PdfController::class, 'consent']);
                 Route::post('consents/{consent}/revoke', [Tenant\ConsentController::class, 'revoke']);
 
                 Route::get('patients/{patient}/access-log', [Tenant\AuditLogController::class, 'patient']);
@@ -196,16 +198,19 @@ Route::prefix('v1')->group(function () {
                 Route::get('invoices', [Tenant\BillingController::class, 'invoices']);
                 Route::post('invoices', [Tenant\BillingController::class, 'storeInvoice']);
                 Route::get('invoices/{invoice}', [Tenant\BillingController::class, 'showInvoice']);
+                Route::get('invoices/{invoice}/pdf', [Tenant\PdfController::class, 'invoice']);
                 Route::post('invoices/{invoice}/void', [Tenant\BillingController::class, 'voidInvoice']);
                 Route::post('invoices/{invoice}/transfer', [Tenant\BillingController::class, 'transferInvoice']);
 
                 Route::get('payments', [Tenant\BillingController::class, 'payments']);
                 Route::post('payments', [Tenant\BillingController::class, 'storePayment']);
                 Route::get('payments/{payment}', [Tenant\BillingController::class, 'showPayment']);
+                Route::get('payments/{payment}/pdf', [Tenant\PdfController::class, 'receipt']);
                 Route::post('payments/{payment}/void', [Tenant\BillingController::class, 'voidPayment']);
 
                 Route::get('patients/{patient}/account', [Tenant\BillingController::class, 'patientAccount']);
                 Route::get('patients/{patient}/statement', [Tenant\BillingController::class, 'patientStatement']);
+                Route::get('patients/{patient}/statement/pdf', [Tenant\PdfController::class, 'statement']);
                 Route::get('patients/{patient}/unbilled-procedures', [Tenant\DentalController::class, 'unbilled']);
 
                 // Reception desk: services/products grid, doctor notices and one-step checkout.
@@ -284,6 +289,7 @@ Route::prefix('v1')->group(function () {
                 Route::get('medicines', [Tenant\PharmacyController::class, 'medicines']);
                 Route::get('prescriptions', [Tenant\PharmacyController::class, 'index']);
                 Route::get('prescriptions/{prescription}', [Tenant\PharmacyController::class, 'show']);
+                Route::get('prescriptions/{prescription}/pdf', [Tenant\PdfController::class, 'prescription']);
                 Route::get('patients/{patient}/prescriptions', [Tenant\PharmacyController::class, 'patientPrescriptions']);
                 Route::post('patients/{patient}/prescriptions', [Tenant\PharmacyController::class, 'store']);
                 Route::post('prescriptions/{prescription}/dispense', [Tenant\PharmacyController::class, 'dispense']);

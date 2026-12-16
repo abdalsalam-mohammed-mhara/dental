@@ -368,6 +368,7 @@ class FirebaseImporter
                 'notes' => trim("مستورد من النظام القديم — فاتورة رقم {$number}".($doctorNote ? "\n{$doctorNote}" : '').(filled($doc['medicalInstructions'] ?? null) ? "\nتعليمات: {$doc['medicalInstructions']}" : '')),
                 'items' => $items,
                 'apply_credit' => false,
+                'auto_tax' => false, // the old system's totals stay as they were
             ], $this->actor);
 
             $returned = ($doc['returnStatus'] ?? null) === 'returned' || ($doc['status'] ?? null) === 'returned';

@@ -33,7 +33,7 @@ class ReportService
         $m = fn (int $v) => BillingService::money($v);
 
         $invoices = $branch(Invoice::query())->where('status', '!=', 'void')->whereBetween('issued_at', [$start->utc(), $end->utc()]);
-        $invoiceRows = (clone $invoices)->with('doctor:id,name')->get(['id', 'doctor_id', 'total', 'paid_amount', 'discount']);
+        $invoiceRows = (clone $invoices)->with('doctor:id,name')->get(['id', 'doctor_id', 'total', 'paid_amount', 'discount', 'tax']);
         $payments = $branch(Payment::query())->where('status', 'valid')->whereBetween('paid_at', [$start->utc(), $end->utc()])->get(['id', 'amount', 'method', 'paid_at', 'applies_to']);
         $expenses = $branch(Expense::query())->where('status', 'valid')->whereDate('spent_on', '>=', $start->toDateString())->whereDate('spent_on', '<=', $end->toDateString())->get(['amount', 'category', 'spent_on']);
 
@@ -85,6 +85,7 @@ class ReportService
                 'invoiced' => $m($invoiceRows->sum(fn ($i) => $c($i->total))),
                 'invoice_count' => $invoiceRows->count(),
                 'discounts' => $m($invoiceRows->sum(fn ($i) => $c($i->discount)) + $c($itemDiscounts)),
+                'tax' => $m($invoiceRows->sum(fn ($i) => $c($i->tax))),
                 'collected' => $m($collected),
                 'receipt_count' => $payments->count(),
                 'expenses' => $m($spent),

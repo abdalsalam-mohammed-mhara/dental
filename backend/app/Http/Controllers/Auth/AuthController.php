@@ -200,6 +200,7 @@ class AuthController extends Controller
                 'address' => trim(implode('، ', array_filter([$org->city, $org->address]))) ?: null,
                 'invoice_footer' => $org->settings['invoice_footer'] ?? null,
                 'tax_number' => $org->settings['tax_number'] ?? null,
+                'tax' => $org->setting('tax'),
             ] : null,
         ];
     }
