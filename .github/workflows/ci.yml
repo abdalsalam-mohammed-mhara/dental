@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: API tests (${{ matrix.database }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, mysql]
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: testing
+          MYSQL_ROOT_PASSWORD: testing
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -ptesting" --health-interval=5s --health-timeout=5s --health-retries=30
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: gd, intl, pdo_mysql, pdo_sqlite, sodium, zip
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - run: cp .env.example .env && php artisan key:generate
+      - name: Code style
+        if: matrix.database == 'sqlite'
+        run: ./vendor/bin/pint --test
+      - name: Known vulnerabilities
+        if: matrix.database == 'sqlite'
+        run: composer audit
+      - name: Use MySQL
+        if: matrix.database == 'mysql'
+        run: sed -i 's|name="DB_CONNECTION" value="sqlite"|name="DB_CONNECTION" value="mysql"|; s|name="DB_DATABASE" value=":memory:"|name="DB_DATABASE" value="testing"|' phpunit.xml
+      - run: php artisan test
+        env:
+          DB_HOST: 127.0.0.1
+          DB_USERNAME: root
+          DB_PASSWORD: testing
+
+  frontend:
+    name: Web app
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --omit=dev
+
+  docker:
+    name: Production image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t medical-platform .
+      - name: Start it with its database
+        run: |
+          cp deploy/.env.production.example .env.production
+          KEY=$(docker run --rm --entrypoint php medical-platform artisan key:generate --show)
+          sed -i "s|^APP_KEY=.*|APP_KEY=$KEY|; s|^DB_PASSWORD=.*|DB_PASSWORD=ci-only|" .env.production
+          docker compose --env-file .env.production up -d --wait --wait-timeout 180 || { docker compose --env-file .env.production logs; exit 1; }
+          curl -fsS http://127.0.0.1:8080/up > /dev/null
+          curl -fsS http://127.0.0.1:8080/login | grep -q '<div id="root"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Accept: application/json' http://127.0.0.1:8080/api/v1/me)" = 401
+      - name: Backup and restore
+        run: |
+          BACKUP_KEY=$(docker run --rm --entrypoint php medical-platform artisan backup:key | grep '^BACKUP_KEY=' | cut -d= -f2-)
+          sed -i "s|^BACKUP_KEY=.*|BACKUP_KEY=$BACKUP_KEY|" .env.production
+          docker compose --env-file .env.production up -d --wait --wait-timeout 180
+          docker compose --env-file .env.production exec -T -u www-data app php artisan backup:run
+          docker compose --env-file .env.production exec -T -u www-data app sh -c 'php artisan backup:restore --force "$(ls storage/app/backups/*.mpbak | head -1)"'

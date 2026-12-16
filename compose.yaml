@@ -1,0 +1,54 @@
+# Production on one server:
+#   cp deploy/.env.production.example .env.production   (then fill it in)
+#   docker compose --env-file .env.production up -d --build
+# Put an HTTPS proxy (Caddy, Nginx, Cloudflare Tunnel…) in front of port 8080.
+services:
+  app: &app
+    build: .
+    image: medical-platform
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      RUN_MIGRATIONS: "true"
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:80"
+    volumes:
+      - storage:/var/www/html/storage/app
+      - logs:/var/www/html/storage/logs
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Reminders, daily encrypted backup, clean-up.
+  scheduler:
+    <<: *app
+    command: scheduler
+    environment:
+      RUN_MIGRATIONS: "false"
+    ports: []
+    healthcheck:
+      disable: true
+    depends_on:
+      app:
+        condition: service_healthy
+
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:?}
+      MYSQL_USER: ${DB_USERNAME:?}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?}
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    volumes:
+      - database:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  storage:
+  logs:
+  database:

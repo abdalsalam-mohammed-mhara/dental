@@ -29,6 +29,7 @@ Route::prefix('v1')->group(function () {
     Route::middleware('auth:sanctum')->group(function () {
         Route::post('auth/logout', [AuthController::class, 'logout']);
         Route::get('me', [AuthController::class, 'me']);
+        Route::post('client-errors', [Platform\SystemController::class, 'report'])->middleware('throttle:10,1');
 
         // The signed-in person's own security, whatever the account type.
         Route::prefix('account')->group(function () {
@@ -47,6 +48,8 @@ Route::prefix('v1')->group(function () {
         // ---------------- Platform (Super Admin) ----------------
         Route::prefix('platform')->middleware('user.type:platform')->group(function () {
             Route::get('dashboard', Platform\DashboardController::class);
+            Route::get('system', [Platform\SystemController::class, 'index']);
+            Route::post('system/errors/{error}/resolve', [Platform\SystemController::class, 'resolve']);
             Route::get('catalog', [Platform\CatalogController::class, 'index']);
             Route::patch('organization-types/{type}', [Platform\CatalogController::class, 'updateType']);
 

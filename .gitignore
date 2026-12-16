@@ -25,6 +25,11 @@ yarn-error.log*
 core
 debug.log
 
+# secrets of the production server
+.env.production
+
 # backup/archives
+*.mpbak
+/backend/storage/app/backups/
 store_first_version.zip
 store_first_version/

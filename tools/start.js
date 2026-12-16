@@ -31,8 +31,8 @@ function stop(code) {
   process.exit(code);
 }
 
-function run(name, command, args, cwd) {
-  const child = spawn(command, args, { cwd, stdio: 'inherit' });
+function run(name, command, args, cwd, env = {}) {
+  const child = spawn(command, args, { cwd, stdio: 'inherit', env: { ...process.env, ...env } });
   children.push(child);
   child.on('error', (error) => {
     console.error(`[${name}] could not start "${command}": ${error.message}`);
@@ -60,7 +60,10 @@ async function main() {
   if (await portBusy(8000, '127.0.0.1')) {
     console.log('Port 8000 is already in use; using the API that is running there.');
   } else {
-    run('api', 'php', ['artisan', 'serve', '--host=127.0.0.1', '--port=8000'], backend);
+    run('api', 'php', ['artisan', 'serve', '--host=127.0.0.1', '--port=8000'], backend, {
+      // An empty first entry keeps PHP's own folder of settings.
+      PHP_INI_SCAN_DIR: path.delimiter + path.join(__dirname, 'php'),
+    });
   }
   run('web', process.execPath, [vite, '--strictPort', ...process.argv.slice(2)], frontend);
 }

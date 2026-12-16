@@ -3,6 +3,7 @@
 use App\Http\Middleware\EnsureModuleEnabled;
 use App\Http\Middleware\EnsureUserType;
 use App\Http\Middleware\ResolveTenant;
+use App\Services\ErrorRecorder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -25,6 +26,10 @@ return Application::configure(basePath: dirname(__DIR__))
             'module' => EnsureModuleEnabled::class,
         ]);
         $middleware->throttleApi('api');
+        // Behind a reverse proxy (HTTPS in front of the container) list its address in TRUSTED_PROXIES.
+        if ($proxies = env('TRUSTED_PROXIES')) {
+            $middleware->trustProxies(at: $proxies === '*' ? '*' : explode(',', $proxies));
+        }
         // The tenant must be known BEFORE route-model binding, otherwise bound tenant
         // models would be resolved without the organization scope.
         $middleware->prependToPriorityList(
@@ -37,6 +42,9 @@ return Application::configure(basePath: dirname(__DIR__))
         );
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->report(function (Throwable $e) {
+            app(ErrorRecorder::class)->exception($e); // besides the log file
+        });
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
