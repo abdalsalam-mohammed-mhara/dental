@@ -1,11 +1,8 @@
-# نظام مواد بناء
+# منصة إدارة المؤسسات الطبية
 
 ## التشغيل على localhost
 
-1. فك ضغط الملف
-2. افتح Terminal في مجلد `نظام_مواد_بناء`
-3. `npm install`
-4. `npm start`
-5. افتح `http://localhost:3000`
+- **الإصدار الجديد:** `npm start` ثم http://localhost:5173
+- **الإصدار القديم:** `npm run start:old` ثم http://localhost:3000
 
-**بيانات الدخول:** admin@system.local / admin123
+التفاصيل في [طريقة-التشغيل.md](طريقة-التشغيل.md)، وتوثيق الواجهة في [frontend/README.md](frontend/README.md).

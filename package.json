@@ -11,7 +11,8 @@
     "react-scripts": "5.0.1"
   },
   "scripts": {
-    "start": "react-scripts start",
+    "start": "node tools/start.js --open",
+    "start:old": "react-scripts start",
     "build": "react-scripts build"
   },
   "eslintConfig": {
