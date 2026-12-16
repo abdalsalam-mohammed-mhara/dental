@@ -60,7 +60,7 @@ jobs:
         if: failure()
         run: |
           php -r '
-            if (! is_file("report.xml")) { exit; }
+            if (! is_file("report.xml") || ! filesize("report.xml")) { exit; }
             $seen = [];
             foreach (simplexml_load_file("report.xml")->xpath("//testcase[failure or error]") as $case) {
                 $text = trim((string) ($case->failure ?: $case->error));
