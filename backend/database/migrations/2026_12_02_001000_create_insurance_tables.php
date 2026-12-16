@@ -75,7 +75,7 @@ return new class extends Migration
             $table->timestamps();
             $table->unique(['organization_id', 'number']);
             $table->index(['organization_id', 'status']);
-            $table->index(['organization_id', 'insurance_company_id', 'status']);
+            $table->index(['organization_id', 'insurance_company_id', 'status'], 'insurance_claims_company_status_index');
             $table->index(['organization_id', 'invoice_id']);
         });
 
