@@ -136,6 +136,21 @@ Route::prefix('v1')->group(function () {
 
             Route::middleware('module:patients')->group(function () {
                 Route::apiResource('patients', Tenant\PatientController::class);
+                Route::get('patients/{patient}/attachments', [Tenant\AttachmentController::class, 'index']);
+                Route::post('patients/{patient}/attachments', [Tenant\AttachmentController::class, 'store']);
+                Route::get('attachments/{attachment}/file', [Tenant\AttachmentController::class, 'file']);
+                Route::delete('attachments/{attachment}', [Tenant\AttachmentController::class, 'destroy']);
+
+                Route::get('consent-templates', [Tenant\ConsentController::class, 'templates']);
+                Route::post('consent-templates', [Tenant\ConsentController::class, 'storeTemplate']);
+                Route::post('consent-templates/starters', [Tenant\ConsentController::class, 'starters']);
+                Route::patch('consent-templates/{template}', [Tenant\ConsentController::class, 'updateTemplate']);
+                Route::get('patients/{patient}/consents', [Tenant\ConsentController::class, 'index']);
+                Route::post('patients/{patient}/consents', [Tenant\ConsentController::class, 'store']);
+                Route::post('patients/{patient}/consents/preview', [Tenant\ConsentController::class, 'preview']);
+                Route::get('consents/{consent}', [Tenant\ConsentController::class, 'show']);
+                Route::post('consents/{consent}/revoke', [Tenant\ConsentController::class, 'revoke']);
+
                 Route::get('patients/{patient}/access-log', [Tenant\AuditLogController::class, 'patient']);
                 Route::get('patients/{patient}/portal', [Tenant\PatientPortalController::class, 'show']);
                 Route::post('patients/{patient}/portal/invite', [Tenant\PatientPortalController::class, 'invite']);
