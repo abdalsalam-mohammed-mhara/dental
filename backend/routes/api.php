@@ -96,6 +96,9 @@ Route::prefix('v1')->group(function () {
             Route::get('overview', [Portal\PortalController::class, 'overview']);
             Route::get('appointments', [Portal\PortalController::class, 'appointments']);
             Route::post('appointments/{id}/cancel', [Portal\PortalController::class, 'cancelAppointment'])->whereNumber('id');
+            Route::get('booking', [Portal\BookingController::class, 'options']);
+            Route::get('booking/slots', [Portal\BookingController::class, 'slots']);
+            Route::post('appointments', [Portal\BookingController::class, 'store'])->middleware('throttle:10,1');
             Route::get('invoices', [Portal\PortalController::class, 'invoices']);
             Route::get('invoices/{id}', [Portal\PortalController::class, 'invoice'])->whereNumber('id');
             Route::get('payments', [Portal\PortalController::class, 'payments']);
@@ -165,6 +168,12 @@ Route::prefix('v1')->group(function () {
                 Route::get('appointments/{appointment}', [Tenant\AppointmentController::class, 'show']);
                 Route::patch('appointments/{appointment}', [Tenant\AppointmentController::class, 'update']);
                 Route::post('appointments/{appointment}/status', [Tenant\AppointmentController::class, 'changeStatus']);
+                Route::get('appointments/{appointment}/reminder-text', [Tenant\WaitlistController::class, 'reminderText']);
+                Route::get('reminders', [Tenant\WaitlistController::class, 'reminders']);
+                Route::get('waitlist', [Tenant\WaitlistController::class, 'index']);
+                Route::post('waitlist', [Tenant\WaitlistController::class, 'store']);
+                Route::post('waitlist/{entry}/book', [Tenant\WaitlistController::class, 'book']);
+                Route::post('waitlist/{entry}/cancel', [Tenant\WaitlistController::class, 'cancel']);
                 // Session timer: the doctor starts and finishes the visit from his app.
                 Route::post('appointments/{appointment}/start', [Tenant\AppointmentController::class, 'start']);
                 Route::post('appointments/{appointment}/finish', [Tenant\AppointmentController::class, 'finish']);

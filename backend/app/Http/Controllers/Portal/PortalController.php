@@ -11,6 +11,7 @@ use App\Models\Payment;
 use App\Models\Prescription;
 use App\Services\AppointmentService;
 use App\Services\BillingService;
+use App\Services\Notifier;
 use App\Services\RecordSharingService;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
@@ -54,7 +55,10 @@ class PortalController extends Controller
             ],
             'upcoming' => $this->appointmentsQuery($patient)->where('starts_at', '>=', now())->whereNotIn('status', Appointment::RELEASED)
                 ->orderBy('starts_at')->limit(5)->get()->map(fn ($a) => $this->presentAppointment($a)),
-            'features' => ['lab' => $this->hasModule('laboratory'), 'prescriptions' => $this->hasModule('pharmacy')],
+            'features' => [
+                'lab' => $this->hasModule('laboratory'), 'prescriptions' => $this->hasModule('pharmacy'),
+                'booking' => $this->hasModule('appointments') && $this->tenant->organization()->setting('online_booking')['enabled'],
+            ],
         ]]);
     }
 
@@ -86,7 +90,7 @@ class PortalController extends Controller
         return response()->json(['data' => $list->map(fn ($a) => $this->presentAppointment($a))]);
     }
 
-    public function cancelAppointment(Request $request, int $id, AppointmentService $service): JsonResponse
+    public function cancelAppointment(Request $request, int $id, AppointmentService $service, Notifier $notifier): JsonResponse
     {
         $patient = $this->patient($request);
         $appointment = Appointment::where('patient_id', $patient->id)->findOrFail($id);
@@ -96,6 +100,8 @@ class PortalController extends Controller
             throw ValidationException::withMessages(['appointment' => 'لا يمكن إلغاء هذا الموعد من البوابة. تواصل مع العيادة.']);
         }
         $service->changeStatus($appointment, 'cancelled', 'ألغاه المريض من البوابة'.(filled($data['reason'] ?? null) ? ': '.$data['reason'] : ''));
+
+        $notifier->freeSlot($appointment);
 
         return response()->json(['data' => $this->presentAppointment($appointment->fresh(['doctor:id,name', 'service:id,name', 'branch:id,name']))]);
     }

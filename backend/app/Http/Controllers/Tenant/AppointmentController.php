@@ -82,6 +82,7 @@ class AppointmentController extends Controller
         $appointment = $this->service->changeStatus($appointment, $data['status'], $data['reason'] ?? null);
         if ($data['status'] === 'cancelled') {
             $this->tellDoctor($appointment, 'appointment.cancelled', 'إلغاء موعد', $request->user());
+            $this->notifier->freeSlot($appointment);
         }
 
         return response()->json(['data' => $appointment]);

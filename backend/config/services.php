@@ -28,6 +28,24 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    // Appointment reminders. A channel without credentials is simply "not ready" and is never used.
+    'whatsapp' => [ // WhatsApp Business Cloud API (Meta)
+        'token' => env('WHATSAPP_TOKEN'),
+        'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID'),
+        // An approved template with 4 body variables: patient, clinic, date, time.
+        'template' => env('WHATSAPP_TEMPLATE'),
+        'language' => env('WHATSAPP_TEMPLATE_LANGUAGE', 'ar'),
+        'version' => env('WHATSAPP_API_VERSION', 'v23.0'),
+    ],
+
+    'sms' => [
+        'driver' => env('SMS_DRIVER'), // twilio | http
+        'from' => env('SMS_FROM'),
+        'twilio' => ['sid' => env('TWILIO_SID'), 'token' => env('TWILIO_TOKEN')],
+        // Any gateway that accepts POST {to, message, sender} with a bearer key.
+        'http' => ['url' => env('SMS_HTTP_URL'), 'key' => env('SMS_HTTP_KEY')],
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

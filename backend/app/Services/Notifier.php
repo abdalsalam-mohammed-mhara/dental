@@ -2,8 +2,11 @@
 
 namespace App\Services;
 
+use App\Models\Appointment;
 use App\Models\StaffNotification;
 use App\Models\User;
+use App\Models\WaitlistEntry;
+use App\Support\Tenancy\BranchScope;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Collection;
 
@@ -33,6 +36,26 @@ class Notifier
     {
         foreach ($this->deskUsers($branchId) as $user) {
             $this->toUser($user, $type, $title, $body, $link, $data, $branchId, $actor);
+        }
+    }
+
+    /** A cancelled future appointment leaves a free slot: tell the desk if someone is waiting for one like it. */
+    public function freeSlot(Appointment $appointment): void
+    {
+        if (! $appointment->starts_at->isFuture()) {
+            return;
+        }
+        $tz = $this->tenant->organization()?->timezone ?: config('app.timezone');
+        $at = $appointment->starts_at->copy()->setTimezone($tz);
+        $waiting = WaitlistEntry::withoutGlobalScope(BranchScope::class)->where('status', 'waiting')
+            ->where(fn ($q) => $q->where('branch_id', $appointment->branch_id)->orWhereNull('branch_id'))
+            ->where(fn ($q) => $q->where('doctor_id', $appointment->doctor_id)->orWhereNull('doctor_id'))
+            ->where(fn ($q) => $q->whereNull('from_date')->orWhereDate('from_date', '<=', $at->toDateString()))
+            ->where(fn ($q) => $q->whereNull('to_date')->orWhereDate('to_date', '>=', $at->toDateString()))
+            ->whereIn('period', ['any', $at->hour < 14 ? 'morning' : 'evening'])->count();
+        if ($waiting > 0) {
+            $this->toDesk($appointment->branch_id, 'waitlist.slot', 'موعد شاغر وفي الانتظار '.$waiting,
+                $appointment->doctor?->name.' — '.$at->format('Y-m-d H:i'), '/app/waitlist?doctor='.$appointment->doctor_id, ['appointment_id' => $appointment->id]);
         }
     }
 

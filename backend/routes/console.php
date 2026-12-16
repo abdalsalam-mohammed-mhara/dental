@@ -1,8 +1,11 @@
 <?php
 
-use Illuminate\Foundation\Inspiring;
-use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
 
-Artisan::command('inspire', function () {
-    $this->comment(Inspiring::quote());
-})->purpose('Display an inspiring quote');
+/*
+| Scheduled work. One entry in the server's cron (or the scheduler container) runs it all:
+|   * * * * * php artisan schedule:run
+*/
+Schedule::command('reminders:send')->everyFiveMinutes()->withoutOverlapping(10);
+Schedule::command('sanctum:prune-expired --hours=24')->daily();
+Schedule::command('auth:clear-resets')->daily();

@@ -40,6 +40,7 @@ class AppointmentService
                 'notes' => $data['notes'] ?? null,
             ]);
             $appointment->status = 'scheduled';
+            $appointment->source = $data['source'] ?? 'staff'; // internal callers only (patient portal)
             $appointment->created_by = $actor->id;
             $appointment->save();
 
@@ -118,10 +119,6 @@ class AppointmentService
         });
     }
 
-    /**
-     * Busy intervals and free slots of a doctor on a date, in the organization's timezone.
-     * Working hours come from organization settings (default 09:00–21:00).
-     */
     /** Doctor starts the session: the patient is marked arrived if needed, then in progress. */
     public function start(Appointment $appointment): Appointment
     {
@@ -147,6 +144,10 @@ class AppointmentService
         return $this->changeStatus($appointment, 'completed');
     }
 
+    /**
+     * Busy intervals and free slots of a doctor on a date, in the organization's timezone.
+     * Working hours come from organization settings (default 09:00–21:00).
+     */
     public function availability(int $doctorId, string $date, int $slotMinutes = 30): array
     {
         $org = $this->tenant->organization();

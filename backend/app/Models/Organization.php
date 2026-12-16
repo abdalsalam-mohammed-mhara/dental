@@ -24,8 +24,24 @@ class Organization extends Model
         'logo_path', 'locale', 'timezone', 'currency', 'settings',
     ];
 
+    /** Optional features are off until the organization turns them on. */
+    public const SETTING_DEFAULTS = [
+        'phone_country_code' => '218',
+        'reminders' => ['enabled' => false, 'channels' => [], 'hours_before' => [24], 'template' => null],
+        'online_booking' => ['enabled' => false, 'min_notice_hours' => 3, 'max_days_ahead' => 30, 'max_open' => 2],
+        'tax' => ['enabled' => false, 'rate' => 0, 'name' => 'ضريبة القيمة المضافة', 'applies_to' => 'all'],
+    ];
+
     /** @var list<string>|null */
     protected ?array $moduleCodeCache = null;
+
+    public function setting(string $key): mixed
+    {
+        $default = self::SETTING_DEFAULTS[$key] ?? null;
+        $value = $this->settings[$key] ?? null;
+
+        return is_array($default) ? array_replace($default, $value ?? []) : $value ?? $default;
+    }
 
     protected function casts(): array
     {
