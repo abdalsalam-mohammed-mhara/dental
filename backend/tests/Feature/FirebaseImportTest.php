@@ -98,7 +98,7 @@ class FirebaseImportTest extends TestCase
             $salem = Patient::where('first_name', 'سالم')->first();
             $this->assertSame('أحمد علي', $salem->last_name);
             $this->assertSame('male', $salem->gender);
-            $this->assertStringContainsString('الحساسية: بنسلين', $salem->notes);
+            $this->assertSame('بنسلين', $salem->allergies);
             $this->assertSame('2025-01-01', $salem->created_at->toDateString());
             $this->assertSame(2, Patient::count()); // supplier skipped, "مريض جديد" created from the invoice
 

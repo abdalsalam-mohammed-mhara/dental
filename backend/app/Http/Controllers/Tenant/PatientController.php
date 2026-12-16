@@ -6,6 +6,8 @@ use App\Http\Concerns\ListsResources;
 use App\Http\Controllers\Controller;
 use App\Models\Patient;
 use App\Services\AuditLogger;
+use App\Services\ClinicalAccess;
+use App\Services\RecordAccessLog;
 use App\Support\Tenancy\BranchContext;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
@@ -28,7 +30,13 @@ class PatientController extends Controller
 {
     use ListsResources;
 
-    public function __construct(protected AuditLogger $audit, protected TenantContext $tenant, protected BranchContext $branches) {}
+    public function __construct(
+        protected AuditLogger $audit,
+        protected TenantContext $tenant,
+        protected BranchContext $branches,
+        protected ClinicalAccess $clinical,
+        protected RecordAccessLog $accessLog,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -48,11 +56,17 @@ class PatientController extends Controller
         ));
     }
 
-    public function show(Patient $patient): JsonResponse
+    public function show(Request $request, Patient $patient): JsonResponse
     {
         $this->authorize('patients.view');
+        $this->accessLog->record($request->user(), $patient, RecordAccessLog::FILE);
 
-        return response()->json(['data' => $patient->load('branch:id,name')]);
+        return response()->json(['data' => $this->present($request, $patient->load('branch:id,name'))]);
+    }
+
+    protected function present(Request $request, Patient $patient): Patient
+    {
+        return $this->clinical->seesMedicalBackground($request->user()) ? $patient->makeVisible(Patient::MEDICAL) : $patient;
     }
 
     public function store(Request $request): JsonResponse
@@ -78,7 +92,7 @@ class PatientController extends Controller
         });
         $this->audit->log('patient.created', $patient, $patient->file_number);
 
-        return response()->json(['data' => $patient], 201);
+        return response()->json(['data' => $this->present($request, $patient)], 201);
     }
 
     public function update(Request $request, Patient $patient): JsonResponse
@@ -92,7 +106,7 @@ class PatientController extends Controller
         $patient->update($data);
         $this->audit->logChanges('patient.updated', $patient, $original);
 
-        return response()->json(['data' => $patient]);
+        return response()->json(['data' => $this->present($request, $patient)]);
     }
 
     /** Soft delete only: medical and financial history is kept. */
@@ -130,6 +144,12 @@ class PatientController extends Controller
             'blood_type' => ['nullable', 'in:A+,A-,B+,B-,AB+,AB-,O+,O-'],
             'address' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:5000'],
+            'allergies' => ['nullable', 'string', 'max:1000'],
+            'chronic_diseases' => ['nullable', 'string', 'max:1000'],
+            'current_medications' => ['nullable', 'string', 'max:1000'],
+            'medical_history' => ['nullable', 'string', 'max:5000'],
+            'emergency_contact_name' => ['nullable', 'string', 'max:100'],
+            'emergency_contact_phone' => ['nullable', 'string', 'max:30'],
             'branch_id' => ['nullable', Rule::exists('branches', 'id')->where('organization_id', $orgId)->whereNull('deleted_at')],
         ]);
     }

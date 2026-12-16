@@ -34,6 +34,20 @@ use App\Models\VisitOrder;
  */
 class ClinicalAccess
 {
+    public function __construct(protected RecordAccessLog $log) {}
+
+    /** Allergies, chronic diseases, medications, history: the care team, and the desk that fills the intake form. */
+    public function seesMedicalBackground(User $user): bool
+    {
+        foreach (['medical_records.view_all', 'medical_records.view_own', 'nursing.write', 'pharmacy.manage', 'patients.update'] as $permission) {
+            if ($user->hasPermission($permission)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function canView(User $user, Patient $patient): bool
     {
         if ($user->hasPermission('medical_records.view_all')) {
@@ -123,6 +137,7 @@ class ClinicalAccess
         if (! $this->canView($user, $patient)) {
             abort(403, 'لا يمكنك فتح الملف الطبي لهذا المريض: ليس من مرضاك (لا يوجد له موعد أو خطة علاج معك).');
         }
+        $this->log->record($user, $patient, RecordAccessLog::CLINICAL);
     }
 
     public function authorizeWrite(User $user, Patient $patient, string $permission): void

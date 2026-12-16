@@ -4,13 +4,17 @@ namespace App\Services;
 
 use App\Models\AuditLog;
 use App\Models\Organization;
+use App\Models\Patient;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Model;
 
 class AuditLogger
 {
     /** Fields never written to the audit trail. */
-    protected const REDACTED = ['password', 'remember_token'];
+    protected const REDACTED = ['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes'];
+
+    /** Medical text: the log says that it changed, not what it says. */
+    protected const MASKED = Patient::MEDICAL;
 
     public function log(
         string $action,
@@ -50,7 +54,14 @@ class AuditLogger
 
     protected function clean(array $values): array
     {
-        return array_diff_key($values, array_flip(self::REDACTED));
+        $values = array_diff_key($values, array_flip(self::REDACTED));
+        foreach (self::MASKED as $field) {
+            if (isset($values[$field])) {
+                $values[$field] = '•••';
+            }
+        }
+
+        return $values;
     }
 
     protected function guessOrganization(?Model $subject): ?int

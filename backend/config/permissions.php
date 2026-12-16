@@ -44,6 +44,9 @@ return [
             'medical_records.view_own' => ['الملفات الطبية لمرضاه', 'Own patients medical records'],
             'medical_records.view_all' => ['كل الملفات الطبية', 'All medical records'],
             'medical_records.write' => ['كتابة الملاحظات الطبية', 'Write medical records'],
+            'attachments.view' => ['عرض مرفقات المريض', 'View patient files'],
+            'attachments.manage' => ['رفع مرفقات المريض', 'Upload patient files'],
+            'consents.manage' => ['إقرارات الموافقة', 'Consent forms'],
         ],
         'appointments' => [
             'appointments.view' => ['عرض المواعيد', 'View appointments'],
@@ -109,18 +112,19 @@ return [
             'dashboard.view', 'staff.view', 'patients.view', 'patients.create', 'patients.update',
             'appointments.view', 'appointments.manage', 'invoices.view', 'invoices.create', 'payments.create',
             'expenses.manage', 'reports.financial', 'inventory.view', 'inpatient.view', 'lab.view', 'support.create',
+            'attachments.view', 'attachments.manage', 'consents.manage',
         ]],
         'doctor' => ['name' => 'طبيب', 'permissions' => [
             'patients.view', 'medical_records.view_own', 'medical_records.write', 'appointments.view',
             'dental_chart.view', 'dental_chart.manage', 'aesthetics.manage', 'inpatient.view', 'lab.view', 'physio.manage',
-            'commissions.view_own', 'prescriptions.write',
+            'commissions.view_own', 'prescriptions.write', 'attachments.view', 'attachments.manage', 'consents.manage',
         ]],
         'nurse' => ['name' => 'ممرض', 'permissions' => [
-            'patients.view', 'appointments.view', 'inpatient.view', 'nursing.write', 'lab.view',
+            'patients.view', 'appointments.view', 'inpatient.view', 'nursing.write', 'lab.view', 'attachments.view',
         ]],
         'receptionist' => ['name' => 'موظف استقبال', 'permissions' => [
             'patients.view', 'patients.create', 'patients.update', 'appointments.view', 'appointments.manage',
-            'invoices.view', 'invoices.create', 'payments.create',
+            'invoices.view', 'invoices.create', 'payments.create', 'attachments.view', 'attachments.manage', 'consents.manage',
         ]],
         'accountant' => ['name' => 'محاسب', 'permissions' => [
             'dashboard.view', 'patients.view', 'invoices.view', 'invoices.create', 'invoices.void', 'payments.create', 'payments.void', 'expenses.manage',

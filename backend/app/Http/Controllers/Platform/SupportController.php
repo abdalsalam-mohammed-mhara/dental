@@ -76,6 +76,11 @@ class SupportController extends Controller
             $query->where('created_at', '<=', $to);
         }
 
-        return response()->json($this->paginateList($request, $query, ['action', 'description'], ['action', 'user_id', 'organization_id', 'auditable_type'], ['created_at'], '-created_at'));
+        $page = $this->paginateList($request, $query, ['action', 'description'], ['action', 'user_id', 'organization_id', 'auditable_type'], ['created_at'], '-created_at');
+        // The operator sees that a clinic's record was touched, never what the clinic wrote about its patients.
+        $page->getCollection()->transform(fn (AuditLog $log) => $log->organization_id && ! str_starts_with($log->action, 'organization.')
+            ? $log->setAttribute('old_values', null)->setAttribute('new_values', null) : $log);
+
+        return response()->json($page);
     }
 }

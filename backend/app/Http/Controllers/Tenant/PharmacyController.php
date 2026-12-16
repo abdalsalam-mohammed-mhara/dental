@@ -10,6 +10,8 @@ use App\Models\Patient;
 use App\Models\Prescription;
 use App\Models\TreatmentPlan;
 use App\Models\User;
+use App\Services\AllergyChecker;
+use App\Services\AuditLogger;
 use App\Services\ClinicalAccess;
 use App\Services\PharmacyService;
 use App\Support\Tenancy\TenantContext;
@@ -29,7 +31,7 @@ class PharmacyController extends Controller
 {
     use ListsResources;
 
-    public function __construct(protected PharmacyService $pharmacy, protected ClinicalAccess $access, protected TenantContext $tenant) {}
+    public function __construct(protected PharmacyService $pharmacy, protected ClinicalAccess $access, protected TenantContext $tenant, protected AllergyChecker $allergies, protected AuditLogger $audit) {}
 
     /** Stocked medicines for the prescription form and the pharmacy shelf view. */
     public function medicines(Request $request): JsonResponse
@@ -81,14 +83,16 @@ class PharmacyController extends Controller
     {
         $user = $request->user();
         $this->authorizeAny($user);
-        $prescription->load(['patient:id,file_number,first_name,last_name,gender,date_of_birth,phone,blood_type', 'doctor:id,name',
+        $prescription->load(['patient:id,file_number,first_name,last_name,gender,date_of_birth,phone,blood_type,allergies', 'doctor:id,name',
             'items.stockItem:id,name,unit,quantity,sell_price', 'dispenses:id,prescription_id,inventory_item_id,quantity,moved_at,created_by', 'dispenses.item:id,name,unit']);
         if (! $user->hasPermission('pharmacy.manage') && ! $this->access->canView($user, $prescription->patient)) {
             abort(404);
         }
+        $prescription->patient?->makeVisible('allergies');
 
         return response()->json(['data' => [
             ...$prescription->toArray(),
+            'allergy_conflicts' => $prescription->patient ? $this->allergies->conflicts($prescription->patient, $prescription->items->pluck('drug_name')->all()) : [],
             'can' => [
                 'dispense' => $user->hasPermission('pharmacy.manage') && in_array($prescription->status, ['active', 'partial'], true),
                 'bill' => $user->hasPermission('invoices.create') && $this->tenant->organization()->hasModule('billing'),
@@ -112,10 +116,26 @@ class PharmacyController extends Controller
             'items.*.route' => ['nullable', 'string', 'max:30'],
             'items.*.quantity' => ['nullable', 'numeric', 'min:0.01', 'max:9999'],
             'items.*.instructions' => ['nullable', 'string', 'max:255'],
+            'acknowledge_allergies' => ['sometimes', 'boolean'],
         ]);
+        // A drug that matches a written allergy needs the prescriber's explicit confirmation.
+        $stocked = InventoryItem::whereIn('id', collect($data['items'])->pluck('inventory_item_id')->filter())->pluck('name');
+        $conflicts = $this->allergies->conflicts($patient, collect($data['items'])->pluck('drug_name')->merge($stocked)->filter()->unique()->values()->all());
+        if ($conflicts && ! ($data['acknowledge_allergies'] ?? false)) {
+            return response()->json([
+                'message' => 'تنبيه حساسية: '.collect($conflicts)->pluck('drug')->implode('، ').' — راجع حساسية المريض قبل الحفظ.',
+                'code' => 'allergy_conflict', 'conflicts' => $conflicts, 'allergies' => $patient->allergies,
+            ], 409);
+        }
+        unset($data['acknowledge_allergies']);
         $data['doctor_id'] = $user->id; // the prescriber signs it
 
-        return response()->json(['data' => $this->pharmacy->create($patient, $data, $user)->load('items')], 201);
+        $prescription = $this->pharmacy->create($patient, $data, $user);
+        if ($conflicts) {
+            $this->audit->log('prescription.allergy_overridden', $prescription, $prescription->number, [], ['drugs' => array_column($conflicts, 'drug')]);
+        }
+
+        return response()->json(['data' => $prescription->load('items')], 201);
     }
 
     public function dispense(Request $request, Prescription $prescription): JsonResponse

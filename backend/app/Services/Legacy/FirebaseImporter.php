@@ -280,6 +280,15 @@ class FirebaseImporter
             'blood_type' => $blood,
             'address' => $this->str($doc['address'] ?? null, 255),
             'notes' => $this->patientNotes($doc),
+            'allergies' => $this->str($doc['allergies'] ?? null, 1000),
+            'chronic_diseases' => $this->str($doc['chronicDiseases'] ?? null, 1000),
+            'current_medications' => $this->str($doc['currentMedications'] ?? null, 1000),
+            'medical_history' => implode("\n", array_filter([
+                $this->str($doc['medicalHistory'] ?? null, 2400),
+                ($surgeries = $this->str($doc['previousSurgeries'] ?? null, 2400)) ? "عمليات سابقة: {$surgeries}" : null,
+            ])) ?: null,
+            'emergency_contact_name' => $this->str($doc['emergencyContact'] ?? null, 100),
+            'emergency_contact_phone' => $this->str($doc['emergencyPhone'] ?? null, 30),
         ]);
         $patient->file_number = $this->nextFileNumber();
         $patient->created_by = $this->actor->id;
@@ -291,13 +300,11 @@ class FirebaseImporter
         return $patient;
     }
 
-    /** Legacy medical fields have no column yet: they are kept, labelled, in the patient's notes. */
+    /** Legacy fields without a column are kept, labelled, in the patient's notes. */
     protected function patientNotes(array $doc): ?string
     {
         $labels = [
-            'age' => 'العمر عند التسجيل', 'allergies' => 'الحساسية', 'medicalHistory' => 'التاريخ المرضي',
-            'chronicDiseases' => 'أمراض مزمنة', 'currentMedications' => 'أدوية حالية', 'previousSurgeries' => 'عمليات سابقة',
-            'occupation' => 'المهنة', 'emergencyContact' => 'جهة الطوارئ', 'emergencyPhone' => 'هاتف الطوارئ', 'notes' => 'ملاحظات',
+            'age' => 'العمر عند التسجيل', 'occupation' => 'المهنة', 'notes' => 'ملاحظات',
         ];
         $lines = [];
         foreach ($labels as $key => $label) {

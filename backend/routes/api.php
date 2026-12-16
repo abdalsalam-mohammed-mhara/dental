@@ -107,6 +107,8 @@ Route::prefix('v1')->group(function () {
             Route::post('staff', [Tenant\StaffController::class, 'store']);
             Route::patch('staff/{staff}', [Tenant\StaffController::class, 'update']);
 
+            Route::get('audit-logs', [Tenant\AuditLogController::class, 'index']);
+
             Route::get('support-tickets', [Tenant\SupportTicketController::class, 'index']);
             Route::post('support-tickets', [Tenant\SupportTicketController::class, 'store']);
             Route::get('support-tickets/{ticket}', [Tenant\SupportTicketController::class, 'show']);
@@ -114,6 +116,7 @@ Route::prefix('v1')->group(function () {
 
             Route::middleware('module:patients')->group(function () {
                 Route::apiResource('patients', Tenant\PatientController::class);
+                Route::get('patients/{patient}/access-log', [Tenant\AuditLogController::class, 'patient']);
                 Route::get('patients/{patient}/portal', [Tenant\PatientPortalController::class, 'show']);
                 Route::post('patients/{patient}/portal/invite', [Tenant\PatientPortalController::class, 'invite']);
                 Route::post('patients/{patient}/portal/revoke', [Tenant\PatientPortalController::class, 'revoke']);
