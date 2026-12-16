@@ -9,11 +9,13 @@ use App\Models\LoginActivity;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\TwoFactor;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Validation\Rules\Password as PasswordRule;
+use Throwable;
 
 /**
  * Central account management across the platform. Passwords are never set or shown by
@@ -80,10 +82,33 @@ class UserController extends Controller
     public function sendPasswordReset(User $user): JsonResponse
     {
         $this->authorize('platform.users.manage');
-        $status = Password::broker()->sendResetLink(['email' => $user->email]);
-        $this->audit->log('user.password_reset_sent', $user, $user->email, [], [], $user->organization_id);
+        if (config('mail.default') === 'log') {
+            return response()->json(['message' => 'لم يُضبط خادم البريد بعد (MAIL_MAILER)، فلا يمكن إرسال الرابط.', 'sent' => false]);
+        }
+        try {
+            $status = Password::broker()->sendResetLink(['email' => $user->email]);
+        } catch (Throwable $e) {
+            report($e);
 
-        return response()->json(['message' => __($status), 'sent' => $status === Password::RESET_LINK_SENT]);
+            return response()->json(['message' => 'تعذر إرسال البريد. راجع إعدادات خادم البريد.', 'sent' => false]);
+        }
+        $sent = $status === Password::RESET_LINK_SENT;
+        if ($sent) {
+            $this->audit->log('user.password_reset_sent', $user, $user->email, [], [], $user->organization_id);
+        }
+
+        return response()->json(['message' => $status === Password::RESET_THROTTLED ? 'أُرسل رابط قبل لحظات. انتظر دقيقة ثم أعد المحاولة.' : __($status), 'sent' => $sent]);
+    }
+
+    /** For someone who lost both the phone and the recovery codes: they sign in with the password, then set it up again. */
+    public function resetTwoFactor(User $user, TwoFactor $twoFactor): JsonResponse
+    {
+        $this->authorize('platform.users.manage');
+        $twoFactor->disable($user);
+        $user->tokens()->delete();
+        $this->audit->log('user.two_factor_reset', $user, $user->email, [], [], $user->organization_id);
+
+        return response()->json(['message' => 'تم إيقاف التحقق بخطوتين لهذا الحساب.']);
     }
 
     public function revokeSessions(User $user): JsonResponse

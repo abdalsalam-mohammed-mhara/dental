@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Controllers\Auth\AccountController;
 use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Platform;
 use App\Http\Controllers\Portal;
 use App\Http\Controllers\Tenant;
@@ -17,6 +19,9 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
     Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
+    Route::post('auth/two-factor', [AuthController::class, 'twoFactorLogin'])->middleware('throttle:login');
+    Route::post('auth/forgot-password', [PasswordResetController::class, 'send'])->middleware('throttle:login');
+    Route::post('auth/reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:login');
     Route::get('auth/portal/invite', [AuthController::class, 'portalInvite'])->middleware('throttle:login');
     Route::post('auth/portal/activate', [AuthController::class, 'portalActivate'])->middleware('throttle:login');
     Route::get('public/logos/{uuid}', [Tenant\SettingsController::class, 'logo'])->whereUuid('uuid')->middleware('throttle:60,1');
@@ -24,6 +29,20 @@ Route::prefix('v1')->group(function () {
     Route::middleware('auth:sanctum')->group(function () {
         Route::post('auth/logout', [AuthController::class, 'logout']);
         Route::get('me', [AuthController::class, 'me']);
+
+        // The signed-in person's own security, whatever the account type.
+        Route::prefix('account')->group(function () {
+            Route::get('two-factor', [AccountController::class, 'twoFactor']);
+            Route::get('sessions', [AccountController::class, 'sessions']);
+            Route::delete('sessions/{id}', [AccountController::class, 'revokeSession'])->whereNumber('id');
+            Route::middleware('throttle:login')->group(function () {
+                Route::post('password', [AccountController::class, 'changePassword']);
+                Route::post('two-factor/setup', [AccountController::class, 'setupTwoFactor']);
+                Route::post('two-factor/confirm', [AccountController::class, 'confirmTwoFactor']);
+                Route::post('two-factor/disable', [AccountController::class, 'disableTwoFactor']);
+                Route::post('two-factor/recovery-codes', [AccountController::class, 'recoveryCodes']);
+            });
+        });
 
         // ---------------- Platform (Super Admin) ----------------
         Route::prefix('platform')->middleware('user.type:platform')->group(function () {
@@ -59,6 +78,7 @@ Route::prefix('v1')->group(function () {
             Route::post('users', [Platform\UserController::class, 'storePlatformUser']);
             Route::patch('users/{user}/active', [Platform\UserController::class, 'setActive']);
             Route::post('users/{user}/password-reset', [Platform\UserController::class, 'sendPasswordReset']);
+            Route::post('users/{user}/reset-two-factor', [Platform\UserController::class, 'resetTwoFactor']);
             Route::post('users/{user}/revoke-sessions', [Platform\UserController::class, 'revokeSessions']);
             Route::get('login-activity', [Platform\UserController::class, 'loginActivity']);
 

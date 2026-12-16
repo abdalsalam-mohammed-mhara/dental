@@ -33,7 +33,7 @@ class User extends Authenticatable
     // user_type, organization_id and is_active are set explicitly by services, never mass-assigned.
     protected $fillable = ['name', 'email', 'username', 'phone', 'password', 'locale', 'branch_id', 'commission_rate'];
 
-    protected $hidden = ['password', 'remember_token'];
+    protected $hidden = ['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_last_step'];
 
     /** @var list<string>|null */
     protected ?array $permissionCache = null;
@@ -46,6 +46,9 @@ class User extends Authenticatable
             'password' => 'hashed',
             'is_active' => 'boolean',
             'commission_rate' => 'decimal:2',
+            'two_factor_secret' => 'encrypted',
+            'two_factor_recovery_codes' => 'encrypted:array',
+            'two_factor_confirmed_at' => 'datetime',
         ];
     }
 

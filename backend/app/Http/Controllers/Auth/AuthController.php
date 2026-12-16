@@ -9,6 +9,7 @@ use App\Models\LoginActivity;
 use App\Models\Organization;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\TwoFactor;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -18,7 +19,7 @@ use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
-    public function __construct(protected AuditLogger $audit) {}
+    public function __construct(protected AuditLogger $audit, protected TwoFactor $twoFactor) {}
 
     /**
      * Issues a Sanctum token. Works the same for the web app and future Flutter apps
@@ -35,13 +36,10 @@ class AuthController extends Controller
         $user = User::where('email', $data['email'])->first();
         $ok = $user && Hash::check($data['password'], $user->password);
 
-        LoginActivity::create([
-            'user_id' => $user?->id,
-            'email' => $data['email'],
-            'successful' => $ok && $user->is_active,
-            'ip_address' => $request->ip(),
-            'user_agent' => substr((string) $request->userAgent(), 0, 255),
-        ]);
+        $needsCode = $ok && $user->is_active && $this->twoFactor->enabled($user);
+        if (! $needsCode) {
+            $this->recordLogin($request, $user, $data['email'], $ok && $user->is_active);
+        }
 
         if (! $ok) {
             throw ValidationException::withMessages(['email' => 'البريد الإلكتروني أو كلمة المرور غير صحيحة.']);
@@ -51,8 +49,51 @@ class AuthController extends Controller
             throw ValidationException::withMessages(['email' => 'هذا الحساب معطل. تواصل مع مدير النظام.']);
         }
 
+        $device = $data['device_name'] ?? 'web';
+        if ($needsCode) {
+            return response()->json(['two_factor' => true, 'challenge' => $this->twoFactor->challenge($user, $device)]);
+        }
+
         $user->forceFill(['last_login_at' => now()])->save();
-        $token = $user->createToken($data['device_name'] ?? 'web', ['*'], now()->addDays(30));
+
+        return $this->session($user, $device);
+    }
+
+    /** Second step of the sign-in: the code from the authenticator app, or a recovery code. */
+    public function twoFactorLogin(Request $request): JsonResponse
+    {
+        $data = $request->validate(['challenge' => ['required', 'string', 'max:100'], 'code' => ['required', 'string', 'max:20']]);
+        $challenge = $this->twoFactor->attempt($data['challenge']);
+        $user = $challenge ? User::where('is_active', true)->find($challenge['user_id']) : null;
+        if (! $user || ! $this->twoFactor->enabled($user)) {
+            throw ValidationException::withMessages(['challenge' => 'انتهت مهلة التحقق. سجّل الدخول من جديد.']);
+        }
+
+        $ok = $this->twoFactor->verify($user, $data['code']);
+        $this->recordLogin($request, $user, $user->email, $ok);
+        if (! $ok) {
+            throw ValidationException::withMessages(['code' => 'الرمز غير صحيح أو سبق استخدامه.']);
+        }
+        $this->twoFactor->forget($data['challenge']);
+        $user->forceFill(['last_login_at' => now()])->save();
+
+        return $this->session($user, $challenge['device']);
+    }
+
+    protected function recordLogin(Request $request, ?User $user, string $email, bool $successful): void
+    {
+        LoginActivity::create([
+            'user_id' => $user?->id,
+            'email' => $email,
+            'successful' => $successful,
+            'ip_address' => $request->ip(),
+            'user_agent' => substr((string) $request->userAgent(), 0, 255),
+        ]);
+    }
+
+    protected function session(User $user, string $device): JsonResponse
+    {
+        $token = $user->createToken($device, ['*'], now()->addDays(30));
 
         return response()->json([
             'token' => $token->plainTextToken,
@@ -109,15 +150,7 @@ class AuthController extends Controller
         });
         $this->audit->log('patient.portal_activated', $user, $user->email, [], [], $user->organization_id);
 
-        $token = $user->createToken('portal', ['*'], now()->addDays(30));
-
-        return response()->json([
-            'token' => $token->plainTextToken,
-            'token_type' => 'Bearer',
-            'expires_at' => $token->accessToken->expires_at?->toIso8601String(),
-            'user' => new UserResource($user->load('roles', 'organization.type', 'branch')),
-            'context' => $this->context($user),
-        ]);
+        return $this->session($user, 'portal');
     }
 
     public function logout(Request $request): JsonResponse

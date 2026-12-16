@@ -20,6 +20,7 @@ class UserResource extends JsonResource
             'user_type' => $this->user_type,
             'locale' => $this->locale,
             'is_active' => $this->is_active,
+            'two_factor_enabled' => $this->two_factor_confirmed_at !== null,
             'last_login_at' => $this->last_login_at?->toIso8601String(),
             'organization_id' => $this->organization_id,
             'organization' => $this->whenLoaded('organization', fn () => $this->organization ? [
